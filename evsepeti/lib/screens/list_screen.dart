@@ -5,9 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/home_repository.dart';
 import '../data/models.dart';
 import '../format/text.dart';
+import '../products/aisle.dart';
+import '../products/estimate.dart';
 import '../products/price_history.dart';
 import '../state/providers.dart';
 import '../widgets/add_item_bar.dart';
+import '../widgets/aisle_picker.dart';
+import '../widgets/amount_sheet.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/item_tile.dart';
@@ -102,7 +106,7 @@ class ListScreen extends ConsumerWidget {
     final text = [
       'EvSepeti: sepet güncellendi.',
       for (final item in items)
-        if (!item.isChecked) '• ${item.name} ${item.quantity}'.trimRight(),
+        if (!item.isChecked) '• ${item.name} ${item.amountLabel}',
     ].join('\n');
     await Clipboard.setData(ClipboardData(text: text));
     messenger.showSnackBar(
@@ -124,6 +128,14 @@ class ListScreen extends ConsumerWidget {
       if (items case AsyncData(:final value))
         for (final item in value) item.market,
     ];
+    final shopping = ref.watch(shoppingModeProvider);
+    final memory = ref.watch(productMemoryProvider);
+    final collapsed = ref.watch(collapsedAislesProvider);
+    final all = switch (items) {
+      AsyncData(:final value) => value,
+      _ => const <ShoppingItem>[],
+    };
+    final checked = all.where((item) => item.isChecked).length;
     final now = DateTime.now();
     String? lastPrice(ShoppingItem item) {
       final product = prices[productKey(item.name)];
@@ -175,15 +187,50 @@ class ListScreen extends ConsumerWidget {
       ),
       body: Column(
         children: [
+          SwitchListTile(
+            title: const Text('Alışveriş modu'),
+            value: shopping,
+            onChanged: ref.read(shoppingModeProvider.notifier).set,
+          ),
+          if (shopping && all.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('$checked/${all.length} alındı'),
+                  const SizedBox(height: 4),
+                  LinearProgressIndicator(value: checked / all.length),
+                ],
+              ),
+            ),
+          if (all.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  estimateLabel(all),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ),
           AddItemBar(
             markets: used,
-            onAdd: (name, quantity, market) => repository.addItem(
-              session.homeId,
-              name: name,
-              quantity: quantity,
-              addedBy: session.member,
-              market: market,
-            ),
+            suggestAisle: memory.aisleFor,
+            onAdd: (name, quantity, unit, market, aisle) {
+              // Eklenen ürün kapalı grupta kaybolmasın.
+              ref.read(collapsedAislesProvider.notifier).expand((market, aisle));
+              repository.addItem(
+                session.homeId,
+                name: name,
+                quantity: quantity,
+                unit: unit,
+                addedBy: session.member,
+                market: market,
+                category: aisle,
+              );
+            },
           ),
           Expanded(
             child: items.when(
@@ -197,7 +244,7 @@ class ListScreen extends ConsumerWidget {
                     message: 'Evde eksik olan ürünler burada görünecek.',
                   );
                 }
-                // Alınmayanlar markete göre üstte, alınanlar altta.
+                // Alınmayanlar market, içinde reyona göre üstte; alınanlar altta.
                 final open = all.where((item) => !item.isChecked).toList();
                 final done = all.where((item) => item.isChecked).toList();
                 final markets = {for (final item in open) item.market}.toList()
@@ -218,6 +265,7 @@ class ListScreen extends ConsumerWidget {
                   key: ValueKey(item.id),
                   item: item,
                   priceLabel: lastPrice(item),
+                  isShopping: shopping,
                   onChecked: (value) =>
                       repository.setChecked(session.homeId, item.id, value),
                   onDelete: () =>
@@ -227,7 +275,63 @@ class ListScreen extends ConsumerWidget {
                     if (market == null) return;
                     await repository.setMarket(session.homeId, item.id, market);
                   },
+                  onAmount: () async {
+                    final amount = await editAmount(context, item);
+                    if (amount == null) return;
+                    await repository.setAmount(
+                      session.homeId,
+                      item.id,
+                      quantity: amount.quantity,
+                      unit: amount.unit,
+                      unitPriceKurus: amount.unitPriceKurus,
+                    );
+                  },
+                  onAisle: () async {
+                    final aisle = await pickAisle(context);
+                    if (aisle == null) return;
+                    await repository.setCategory(
+                      session.homeId,
+                      item.id,
+                      aisle,
+                    );
+                  },
                 );
+
+                List<Widget> aisleGroup(String market, Aisle aisle) {
+                  final group = [
+                    for (final item in open)
+                      if (item.market == market && item.aisle == aisle) item,
+                  ];
+                  if (group.isEmpty) return const [];
+                  final isOpen = !collapsed.contains((market, aisle));
+                  return [
+                    InkWell(
+                      onTap: () => ref
+                          .read(collapsedAislesProvider.notifier)
+                          .toggle((market, aisle)),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isOpen ? Icons.expand_more : Icons.chevron_right,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${aisle.label} (${group.length})',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (isOpen)
+                      for (final item in group) tile(item),
+                  ];
+                }
 
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 88),
@@ -235,10 +339,10 @@ class ListScreen extends ConsumerWidget {
                     for (final market in markets) ...[
                       if (grouped)
                         header(market.isEmpty ? 'Market seçilmedi' : market),
-                      for (final item in open)
-                        if (item.market == market) tile(item),
+                      for (final aisle in Aisle.values)
+                        ...aisleGroup(market, aisle),
                     ],
-                    if (grouped && done.isNotEmpty) header('Alınanlar'),
+                    if (done.isNotEmpty) header('Alınanlar'),
                     for (final item in done) tile(item),
                   ],
                 );

@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/home_repository.dart';
 import '../data/in_memory_home_repository.dart';
 import '../data/models.dart';
+import '../products/aisle.dart';
 import '../products/price_history.dart';
+import '../products/product_memory.dart';
 import '../receipt/ml_kit_receipt_reader.dart';
 import '../receipt/receipt_reader.dart';
 import 'auth.dart';
@@ -50,6 +52,37 @@ final sessionProvider = NotifierProvider<SessionNotifier, Session?>(
   SessionNotifier.new,
 );
 
+/// Alışveriş modu yalnız bu telefonda, uygulama açıkken tutulur.
+class ShoppingModeNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
+
+final shoppingModeProvider = NotifierProvider<ShoppingModeNotifier, bool>(
+  ShoppingModeNotifier.new,
+);
+
+/// Kapatılan (market, reyon) grupları; uygulama açıkken tutulur.
+class CollapsedAislesNotifier extends Notifier<Set<(String, Aisle)>> {
+  @override
+  Set<(String, Aisle)> build() => const {};
+
+  void toggle((String, Aisle) group) => state = state.contains(group)
+      ? ({...state}..remove(group))
+      : {...state, group};
+
+  void expand((String, Aisle) group) {
+    if (state.contains(group)) toggle(group);
+  }
+}
+
+final collapsedAislesProvider =
+    NotifierProvider<CollapsedAislesNotifier, Set<(String, Aisle)>>(
+      CollapsedAislesNotifier.new,
+    );
+
 final itemsProvider = StreamProvider<List<ShoppingItem>>((ref) {
   final session = ref.watch(sessionProvider);
   if (session == null) return Stream.value(const []);
@@ -67,6 +100,19 @@ final receiptsProvider = StreamProvider<List<Receipt>>((ref) {
   if (session == null) return Stream.value(const []);
   return ref.watch(homeRepositoryProvider).watchReceipts(session.homeId);
 });
+
+final productMemoryProvider = Provider<ProductMemory>(
+  (ref) => ProductMemory(
+    receipts: switch (ref.watch(receiptsProvider)) {
+      AsyncData(:final value) => value,
+      _ => const [],
+    },
+    items: switch (ref.watch(itemsProvider)) {
+      AsyncData(:final value) => value,
+      _ => const [],
+    },
+  ),
+);
 
 final priceHistoryProvider = Provider<List<ProductPrices>>(
   (ref) => switch (ref.watch(receiptsProvider)) {

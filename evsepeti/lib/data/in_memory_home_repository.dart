@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../products/aisle.dart';
 import '../products/product_memory.dart';
+import '../products/unit.dart';
 import 'home_repository.dart';
 import 'models.dart';
 
@@ -103,9 +105,11 @@ class InMemoryHomeRepository implements HomeRepository {
   Future<void> addItem(
     String homeId, {
     required String name,
-    required String quantity,
     required Member addedBy,
+    double quantity = 1,
+    Unit unit = Unit.adet,
     String market = '',
+    Aisle category = Aisle.diger,
   }) async {
     final home = _homes[homeId]!;
     home.items.add(
@@ -113,8 +117,10 @@ class InMemoryHomeRepository implements HomeRepository {
         id: _newId(),
         name: name,
         quantity: quantity,
+        unit: unit,
         addedBy: addedBy,
         market: market,
+        category: category,
       ),
     );
     home.notify();
@@ -125,7 +131,10 @@ class InMemoryHomeRepository implements HomeRepository {
     final home = _homes[homeId]!;
     final index = home.items.indexWhere((item) => item.id == itemId);
     if (index < 0) return;
-    home.items[index] = home.items[index].copyWith(isChecked: isChecked);
+    home.items[index] = home.items[index].copyWith(
+      isChecked: isChecked,
+      checkedAt: _now(),
+    );
     home.notify();
   }
 
@@ -135,6 +144,34 @@ class InMemoryHomeRepository implements HomeRepository {
     final index = home.items.indexWhere((item) => item.id == itemId);
     if (index < 0) return;
     home.items[index] = home.items[index].copyWith(market: market);
+    home.notify();
+  }
+
+  @override
+  Future<void> setCategory(String homeId, String itemId, Aisle category) async {
+    final home = _homes[homeId]!;
+    final index = home.items.indexWhere((item) => item.id == itemId);
+    if (index < 0) return;
+    home.items[index] = home.items[index].copyWith(category: category);
+    home.notify();
+  }
+
+  @override
+  Future<void> setAmount(
+    String homeId,
+    String itemId, {
+    required double quantity,
+    required Unit unit,
+    int? unitPriceKurus,
+  }) async {
+    final home = _homes[homeId]!;
+    final index = home.items.indexWhere((item) => item.id == itemId);
+    if (index < 0) return;
+    home.items[index] = home.items[index].withAmount(
+      quantity,
+      unit,
+      unitPriceKurus,
+    );
     home.notify();
   }
 
@@ -152,7 +189,17 @@ class InMemoryHomeRepository implements HomeRepository {
     final bought = boughtItemIds(home.items, receipt);
     for (var i = 0; i < home.items.length; i++) {
       if (bought.contains(home.items[i].id)) {
-        home.items[i] = home.items[i].copyWith(isChecked: true);
+        home.items[i] = home.items[i].copyWith(
+          isChecked: true,
+          checkedAt: _now(),
+        );
+      }
+    }
+    final aisles = receiptAisles(home.items, receipt);
+    for (var i = 0; i < home.items.length; i++) {
+      final aisle = aisles[home.items[i].id];
+      if (aisle != null) {
+        home.items[i] = home.items[i].copyWith(category: aisle);
       }
     }
     home.notify();

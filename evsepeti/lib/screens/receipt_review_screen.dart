@@ -6,10 +6,12 @@ import '../data/models.dart';
 import '../format/date.dart';
 import '../format/money.dart';
 import '../format/text.dart';
+import '../products/aisle.dart';
 import '../products/product_memory.dart';
 import '../receipt/parsed_receipt.dart';
 import '../state/providers.dart';
 import '../theme/app_theme.dart';
+import '../widgets/aisle_picker.dart';
 import '../widgets/product_picker.dart';
 
 const _decimalKeyboard = TextInputType.numberWithOptions(decimal: true);
@@ -145,6 +147,24 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
     });
   }
 
+  /// Elle seçilmediyse addan önerilir; ad değişince öneri de değişir.
+  Aisle _aisleOf(_Row row) =>
+      row.aisle ?? widget.memory.aisleFor(row.name.text);
+
+  Future<void> _chooseAisle(_Row row) async {
+    final picked = await pickAisle(context);
+    if (picked == null || !mounted) return;
+    final key = productKey(row.name.text);
+    setState(() {
+      // Aynı adlı satırlar aynı reyonda olur.
+      for (final other in _rows) {
+        final sameName =
+            key.isNotEmpty && productKey(other.name.text) == key;
+        if (identical(other, row) || sameName) other.aisle = picked;
+      }
+    });
+  }
+
   Future<void> _save(Session session, Member payer) async {
     if (_saving) return;
     final messenger = ScaffoldMessenger.of(context);
@@ -181,6 +201,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
             quantity: _parseQuantity(row.quantity.text)!,
             isWeighed: row.isWeighed,
             isMatched: row.isAnswered,
+            category: _aisleOf(row),
           ),
       ],
     );
@@ -404,16 +425,27 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
                 ),
               ],
             ),
-            // Fotoğraftan gelmeyen satırda birimi kullanıcı seçer.
-            if (row.rawName.isEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilterChip(
-                  label: const Text('Kilo ile'),
-                  selected: row.isWeighed,
-                  onSelected: (value) => setState(() => row.isWeighed = value),
-                ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  ActionChip(
+                    avatar: const Icon(Icons.category_outlined),
+                    label: Text('Reyon: ${_aisleOf(row).label}'),
+                    onPressed: () => _chooseAisle(row),
+                  ),
+                  // Fotoğraftan gelmeyen satırda birimi kullanıcı seçer.
+                  if (row.rawName.isEmpty)
+                    FilterChip(
+                      label: const Text('Kilo ile'),
+                      selected: row.isWeighed,
+                      onSelected: (value) =>
+                          setState(() => row.isWeighed = value),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),
@@ -498,6 +530,9 @@ class _Row {
   bool isWeighed;
   final bool nameMissing;
   bool matched;
+
+  /// Elle seçilen reyon.
+  Aisle? aisle;
 
   bool get showsReceiptName =>
       rawName.isNotEmpty && productKey(name.text) != productKey(rawName);

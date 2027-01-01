@@ -4,7 +4,10 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../format/quantity.dart';
+import '../products/aisle.dart';
 import '../products/product_memory.dart';
+import '../products/unit.dart';
 import 'home_repository.dart';
 import 'models.dart';
 
@@ -123,16 +126,20 @@ class FirestoreHomeRepository implements HomeRepository {
   Future<void> addItem(
     String homeId, {
     required String name,
-    required String quantity,
     required Member addedBy,
+    double quantity = 1,
+    Unit unit = Unit.adet,
     String market = '',
+    Aisle category = Aisle.diger,
   }) async {
     unawaited(
       _sub(homeId, 'items').add({
         'name': name,
         'quantity': quantity,
+        'unit': unit.name,
         'addedBy': _person(addedBy),
         'market': market,
+        'category': category.name,
         'isChecked': false,
         'createdAt': Timestamp.now(),
       }),
@@ -142,13 +149,38 @@ class FirestoreHomeRepository implements HomeRepository {
   @override
   Future<void> setChecked(String homeId, String itemId, bool isChecked) async {
     unawaited(
-      _sub(homeId, 'items').doc(itemId).update({'isChecked': isChecked}),
+      _sub(homeId, 'items').doc(itemId).update(_checked(isChecked)),
     );
   }
 
   @override
   Future<void> setMarket(String homeId, String itemId, String market) async {
     unawaited(_sub(homeId, 'items').doc(itemId).update({'market': market}));
+  }
+
+  @override
+  Future<void> setCategory(String homeId, String itemId, Aisle category) async {
+    unawaited(
+      _sub(homeId, 'items').doc(itemId).update({'category': category.name}),
+    );
+  }
+
+  @override
+  Future<void> setAmount(
+    String homeId,
+    String itemId, {
+    required double quantity,
+    required Unit unit,
+    int? unitPriceKurus,
+  }) async {
+    unawaited(
+      _sub(homeId, 'items').doc(itemId).update({
+        'quantity': quantity,
+        'unit': unit.name,
+        // Kayıtta TL (double), uygulamada kuruş.
+        'unitPrice': unitPriceKurus == null ? null : unitPriceKurus / 100,
+      }),
+    );
   }
 
   @override
@@ -177,14 +209,24 @@ class FirestoreHomeRepository implements HomeRepository {
               'quantity': e.quantity,
               'isWeighed': e.isWeighed,
               'isMatched': e.isMatched,
+              if (e.category != null) 'category': e.category!.name,
             },
         ],
       });
     for (final id in boughtItemIds(items, receipt)) {
-      batch.update(_sub(homeId, 'items').doc(id), {'isChecked': true});
+      batch.update(_sub(homeId, 'items').doc(id), _checked(true));
     }
     unawaited(batch.commit());
+    // Ayrı yazılır: silinmiş bir liste ürünü fiş kaydını düşürmesin.
+    for (final MapEntry(:key, :value) in receiptAisles(items, receipt).entries) {
+      await setCategory(homeId, key, value);
+    }
   }
+
+  _Json _checked(bool isChecked) => {
+    'isChecked': isChecked,
+    'checkedAt': isChecked ? Timestamp.now() : null,
+  };
 
   Session _session(String homeId, String name) => Session(
     homeId: homeId,
@@ -204,13 +246,20 @@ class FirestoreHomeRepository implements HomeRepository {
 
   ShoppingItem _item(QueryDocumentSnapshot<_Json> doc) {
     final data = doc.data();
+    final amount = storedAmount(data['quantity'], data['unit']);
+    final price = data['unitPrice'] as num?;
     return ShoppingItem(
       id: doc.id,
       name: data['name'] as String,
-      quantity: data['quantity'] as String,
+      quantity: amount.quantity,
+      unit: amount.unit,
+      unitPriceKurus: price == null ? null : (price * 100).round(),
+      oldQuantity: amount.oldText,
       addedBy: _readPerson(data['addedBy'] as _Json),
-      isChecked: data['isChecked'] as bool,
+      isChecked: data['isChecked'] as bool? ?? false,
+      checkedAt: (data['checkedAt'] as Timestamp?)?.toDate(),
       market: data['market'] as String,
+      category: Aisle.fromCode(data['category']),
     );
   }
 
@@ -229,6 +278,7 @@ class FirestoreHomeRepository implements HomeRepository {
           quantity: (e['quantity'] as num).toDouble(),
           isWeighed: e['isWeighed'] as bool,
           isMatched: e['isMatched'] as bool,
+          category: Aisle.fromCode(e['category']),
         ),
     ],
   );

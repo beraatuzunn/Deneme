@@ -166,6 +166,29 @@ void main() {
     expect(find.text('1.000,00 TL'), findsOneWidget);
   });
 
+  testWidgets('fişte seçilen reyon aynı üründe önerilir', (tester) async {
+    await startApp(tester, const []);
+    Future<void> openManual() async {
+      await tapAndSettle(tester, find.text('Fiş ekle'));
+      await tapAndSettle(tester, find.text('Elle gir'));
+      await tester.enterText(find.byKey(const Key('name0')), 'Pril');
+      await tester.pumpAndSettle();
+    }
+
+    await openManual();
+    await tapAndSettle(tester, find.text('Reyon: Diğer'));
+    await tapAndSettle(tester, find.widgetWithText(ListTile, 'Temizlik'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Market'), 'Bim');
+    await tester.enterText(find.byKey(const Key('price0')), '80,00');
+    await tapAndSettle(tester, find.text('Kaydet'));
+
+    // Bildirim kapanmadan "Fiş ekle" düğmesini örter.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await openManual();
+    expect(find.text('Reyon: Temizlik'), findsOneWidget);
+  });
+
   testWidgets('elle girilen fiş Fişler sekmesinde görünür', (tester) async {
     await startApp(tester, const []);
     await tapAndSettle(tester, find.text('Fiş ekle'));

@@ -1,3 +1,7 @@
+import '../format/quantity.dart';
+import '../products/aisle.dart';
+import '../products/unit.dart';
+
 class Member {
   const Member({required this.id, required this.name});
 
@@ -23,29 +27,88 @@ class ShoppingItem {
   const ShoppingItem({
     required this.id,
     required this.name,
-    required this.quantity,
     required this.addedBy,
+    this.quantity = 1,
+    this.unit = Unit.adet,
+    this.unitPriceKurus,
+    this.oldQuantity,
     this.isChecked = false,
+    this.checkedAt,
     this.market = '',
+    this.category,
   });
 
   final String id;
   final String name;
-  final String quantity;
   final Member addedBy;
+  final double quantity;
+  final Unit unit;
+
+  /// Bir [Unit.priceUnit] için kuruş (g'de kg, ml'de lt başına); yoksa null.
+  final int? unitPriceKurus;
+
+  /// Sayıya çevrilemeyen eski miktar yazısı; miktar düzenlenince silinir.
+  final String? oldQuantity;
+
+  String get amountLabel =>
+      oldQuantity ?? '${formatQuantity(quantity)} ${unit.name}';
+
+  /// Satırın tahmini tutarı; birim fiyat yoksa null.
+  int? get estimateKurus {
+    final price = unitPriceKurus;
+    return price == null ? null : (price * quantity / unit.divisor).round();
+  }
+
   final bool isChecked;
+
+  /// İşaretlendiği an; işaretsiz ve eski kayıtlarda null.
+  final DateTime? checkedAt;
 
   /// Alınacağı market; boş: seçilmedi.
   final String market;
 
-  ShoppingItem copyWith({bool? isChecked, String? market}) => ShoppingItem(
+  /// Reyon; eski kayıtlarda null.
+  final Aisle? category;
+
+  /// Gösterilen reyon.
+  Aisle get aisle => category ?? Aisle.diger;
+
+  /// [checkedAt] yalnızca [isChecked] ile birlikte değişir.
+  ShoppingItem copyWith({
+    bool? isChecked,
+    DateTime? checkedAt,
+    String? market,
+    Aisle? category,
+  }) => ShoppingItem(
     id: id,
     name: name,
     quantity: quantity,
+    unit: unit,
+    unitPriceKurus: unitPriceKurus,
+    oldQuantity: oldQuantity,
     addedBy: addedBy,
     isChecked: isChecked ?? this.isChecked,
+    checkedAt: isChecked == null
+        ? this.checkedAt
+        : (isChecked ? checkedAt : null),
     market: market ?? this.market,
+    category: category ?? this.category,
   );
+
+  /// Miktar, birim ve fiyat birlikte değişir; fiyat null ise silinir.
+  ShoppingItem withAmount(double quantity, Unit unit, int? unitPriceKurus) =>
+      ShoppingItem(
+        id: id,
+        name: name,
+        addedBy: addedBy,
+        quantity: quantity,
+        unit: unit,
+        unitPriceKurus: unitPriceKurus,
+        isChecked: isChecked,
+        checkedAt: checkedAt,
+        market: market,
+        category: category,
+      );
 }
 
 class ReceiptEntry {
@@ -56,6 +119,7 @@ class ReceiptEntry {
     this.quantity = 1,
     this.isWeighed = false,
     this.isMatched = false,
+    this.category,
   });
 
   final String name;
@@ -68,6 +132,9 @@ class ReceiptEntry {
 
   /// Ürün tanındı ya da kullanıcı seçti; değilse yine sorulur.
   final bool isMatched;
+
+  /// Reyon; eski fişlerde null.
+  final Aisle? category;
 }
 
 class Receipt {

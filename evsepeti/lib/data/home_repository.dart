@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../products/aisle.dart';
+import '../products/unit.dart';
 import 'models.dart';
 
 /// Ev ve ortak liste işlemleri.
@@ -16,12 +18,24 @@ abstract interface class HomeRepository {
   Future<void> addItem(
     String homeId, {
     required String name,
-    required String quantity,
     required Member addedBy,
+    double quantity = 1,
+    Unit unit = Unit.adet,
     String market = '',
+    Aisle category = Aisle.diger,
   });
   Future<void> setChecked(String homeId, String itemId, bool isChecked);
   Future<void> setMarket(String homeId, String itemId, String market);
+  Future<void> setCategory(String homeId, String itemId, Aisle category);
+
+  /// Birim fiyat null ise silinir.
+  Future<void> setAmount(
+    String homeId,
+    String itemId, {
+    required double quantity,
+    required Unit unit,
+    int? unitPriceKurus,
+  });
 
   Future<void> deleteItem(String homeId, String itemId);
 

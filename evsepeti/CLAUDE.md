@@ -122,7 +122,8 @@ CLAUDE.md'yi oluştur, Aşama 1'i yap, dur.
 - Toplam okunamazsa da uyarı verilir.
 - Veri erişimi `HomeRepository` arayüzünden; şimdilik bellek içi depo
   (uygulama kapanınca silinir, telefonlar arası paylaşım yok).
-- Davet kodu 6 karakter, 24 saat geçerli. Miktar serbest metin.
+- Davet kodu 6 karakter, 24 saat geçerli. Miktar sayı + birim
+  (9 aşamalı planın 3. aşamasından önce serbest metindi).
 - Onaylanan fiş `Receipt` olarak depoya yazılır; fiyat ve özet bundan türetilecek.
 - Eşleştirme hafızası ayrı tutulmaz; `isMatched` olan fiş satırlarından
   türetilir, son yanıt geçerlidir. Yanıtlanmayan satır yine sorulur.
@@ -325,3 +326,36 @@ Proje klasöründe:
 - 2C'de dikkat: güvenlik kuralları ve davet kodu süresi sunucu tarafında
   denetlenmeli; hesabın evi Firestore'da tutulmalı (yeniden girişte ev gelsin).
   Firestore konumu sonradan değişmez (öneri: europe-west3).
+
+## Özellikler
+Yeni 9 aşamalı plan (1.01.2027; yukarıdaki eski aşama numaralarından ayrı).
+Her aşamadan sonra onay beklenir. Sıra: alışveriş modu, reyon grupları,
+miktar/birim ve tahmini toplam, sık alınanlar/şablon, görev atama, tarihli
+listeler, ev bildirimi (FCM), hatırlatıcılar, web OCR.
+
+- Aşama 1, alışveriş modu: Liste'de anahtar; satıra dokununca işaretlenir,
+  alınanlar altta ve soluk, üstte alınan/toplam çubuğu. Modda sil/market
+  düğmeleri gizli. Henüz analiz/test edilmedi (GitHub'da yapılacak).
+- Karar: yeni `checked` yerine eski `isChecked` kaldı; `checkedAt` eklendi
+  (eski kayıtta yok). `firestore.rules` değişmedi.
+- Aşama 2, reyon grupları: Manav, Süt Ürünleri, Temizlik, Atıştırmalık,
+  İçecek, Diğer. Liste market → reyon gruplanır, reyon başlığı açılır-kapanır;
+  alınanlar altta tek grupta. Reyon eklerken, satır menüsünden ve fiş onayında
+  seçilir. Henüz analiz/test edilmedi (kullanıcı bilgisayarında yapacak).
+- Karar: Özet'in kategorileri değişmedi; `guessAisle` onlardan reyon önerir.
+  Alan `category` (items ve fiş satırı); yoksa Diğer görünür. Hafıza ayrı
+  tutulmaz (`ProductMemory.aisleFor`): listeden silinen ve hiç fişe girmeyen
+  ürünün seçimi unutulur. `firestore.rules` değişmedi.
+- Yeni dosyalar: `lib/products/aisle.dart`, `lib/widgets/aisle_picker.dart`,
+  `test/aisle_test.dart`.
+- Aşama 3, miktar ve tahmini toplam: `quantity` (sayı), `unit`
+  (adet, paket, kg, g, lt, ml), `unitPrice` (TL, double; uygulamada kuruş).
+  Satıra dokununca ya da menüden alt panel açılır. Üstte tahmini toplam;
+  fiyatsız satır "?". Henüz analiz/test edilmedi.
+- Karar: g ve ml'de birim fiyat kg ve lt başınadır. Toplama işaretliler de
+  girer. Eski metin miktar okunur; anlaşılmazsa düzenlenene dek aynen görünür.
+- Dikkat: `quantity` artık sayı yazıldığı için eski APK yeni ürünlü listeyi
+  okuyamaz; evdeki telefonlar birlikte güncellenmeli.
+- Yeni dosyalar: `lib/products/unit.dart`, `lib/products/estimate.dart`,
+  `lib/format/quantity.dart`, `lib/widgets/amount_sheet.dart`,
+  `test/amount_test.dart`.

@@ -88,8 +88,8 @@ void main() {
 
   test('fişte alınan liste ürünleri bulunur', () {
     const items = [
-      ShoppingItem(id: 'a', name: 'süt', quantity: '1', addedBy: ayse),
-      ShoppingItem(id: 'b', name: 'Ekmek', quantity: '1', addedBy: ayse),
+      ShoppingItem(id: 'a', name: 'süt', addedBy: ayse),
+      ShoppingItem(id: 'b', name: 'Ekmek', addedBy: ayse),
     ];
     final bought = receipt(DateTime(2026, 12, 1), [entry('Süt', 4250)]);
 
