@@ -1,0 +1,43 @@
+name: APK
+on: [push, workflow_dispatch]
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Flutter JDK ayarla
+        run: flutter config --jdk-dir "$JAVA_HOME"
+      - name: Android lisanslarını kabul et
+        run: yes | sdkmanager --licenses || true
+      - name: Projeyi hazirla
+        id: prepare
+        run: |
+          unzip -qo evsepeti.zip
+          cd evsepeti
+          bash tool/prepare.sh
+      - name: APK derle
+        working-directory: evsepeti
+        run: |
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk evsepeti.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evsepeti-apk
+          path: evsepeti/evsepeti.apk
+          retention-days: 7
+      - name: Analiz
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        working-directory: evsepeti
+        run: flutter analyze --no-fatal-infos
+      - name: Testler
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        working-directory: evsepeti
+        run: flutter test

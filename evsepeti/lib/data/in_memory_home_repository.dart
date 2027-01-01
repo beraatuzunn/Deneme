@@ -1,0 +1,169 @@
+import 'dart:async';
+import 'dart:math';
+
+import '../products/product_memory.dart';
+import 'home_repository.dart';
+import 'models.dart';
+
+/// Geçici depo: veriler uygulama kapanınca silinir.
+class InMemoryHomeRepository implements HomeRepository {
+  InMemoryHomeRepository({DateTime Function()? now})
+    : _now = now ?? DateTime.now;
+
+  static const inviteLifetime = Duration(hours: 24);
+  // Karışan karakterler (I, L, O, 0, 1) yok.
+  static const _alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+  final DateTime Function() _now;
+  final _random = Random.secure();
+  final _homes = <String, _Home>{};
+  final _invites = <String, ({String homeId, DateTime expiresAt})>{};
+  var _lastId = 0;
+
+  String _newId() => '${++_lastId}';
+
+  @override
+  Future<Session> createHome(String userName) async {
+    final homeId = _newId();
+    _homes[homeId] = _Home();
+    return _addMember(homeId, userName);
+  }
+
+  @override
+  Future<Session> joinHome(String userName, String code) async {
+    final invite = _invites[code.trim().toUpperCase()];
+    if (invite == null) {
+      throw const InviteException('Davet kodu bulunamadı.');
+    }
+    if (!_now().isBefore(invite.expiresAt)) {
+      throw const InviteException('Davet kodunun süresi dolmuş.');
+    }
+    return _addMember(invite.homeId, userName);
+  }
+
+  @override
+  Session? restoreSession() => null;
+
+  @override
+  Future<void> leaveHome(Session session) async {
+    final home = _homes[session.homeId]!;
+    home.members.removeWhere((m) => m.id == session.member.id);
+    home.notify();
+  }
+
+  Session _addMember(String homeId, String userName) {
+    final member = Member(id: _newId(), name: userName);
+    final home = _homes[homeId]!;
+    home.members.add(member);
+    home.notify();
+    return Session(homeId: homeId, member: member);
+  }
+
+  @override
+  Future<Invite> createInvite(String homeId) async {
+    final code = List.generate(
+      6,
+      (_) => _alphabet[_random.nextInt(_alphabet.length)],
+    ).join();
+    final expiresAt = _now().add(inviteLifetime);
+    _invites[code] = (homeId: homeId, expiresAt: expiresAt);
+    return Invite(code: code, expiresAt: expiresAt);
+  }
+
+  @override
+  Stream<List<ShoppingItem>> watchItems(String homeId) {
+    final home = _homes[homeId]!;
+    return _watch(home, home.items);
+  }
+
+  @override
+  Stream<List<Member>> watchMembers(String homeId) {
+    final home = _homes[homeId]!;
+    return _watch(home, home.members);
+  }
+
+  @override
+  Stream<List<Receipt>> watchReceipts(String homeId) {
+    final home = _homes[homeId]!;
+    return _watch(home, home.receipts);
+  }
+
+  Stream<List<T>> _watch<T>(_Home home, List<T> source) =>
+      Stream.multi((controller) {
+        void emit() => controller.add(List<T>.unmodifiable(source));
+        emit();
+        final subscription = home.changes.stream.listen((_) => emit());
+        // Future döndürülmez: döndürülürse widget testinde `.first` hiç bitmez.
+        controller.onCancel = () {
+          subscription.cancel();
+        };
+      });
+
+  @override
+  Future<void> addItem(
+    String homeId, {
+    required String name,
+    required String quantity,
+    required Member addedBy,
+    String market = '',
+  }) async {
+    final home = _homes[homeId]!;
+    home.items.add(
+      ShoppingItem(
+        id: _newId(),
+        name: name,
+        quantity: quantity,
+        addedBy: addedBy,
+        market: market,
+      ),
+    );
+    home.notify();
+  }
+
+  @override
+  Future<void> setChecked(String homeId, String itemId, bool isChecked) async {
+    final home = _homes[homeId]!;
+    final index = home.items.indexWhere((item) => item.id == itemId);
+    if (index < 0) return;
+    home.items[index] = home.items[index].copyWith(isChecked: isChecked);
+    home.notify();
+  }
+
+  @override
+  Future<void> setMarket(String homeId, String itemId, String market) async {
+    final home = _homes[homeId]!;
+    final index = home.items.indexWhere((item) => item.id == itemId);
+    if (index < 0) return;
+    home.items[index] = home.items[index].copyWith(market: market);
+    home.notify();
+  }
+
+  @override
+  Future<void> deleteItem(String homeId, String itemId) async {
+    final home = _homes[homeId]!;
+    home.items.removeWhere((item) => item.id == itemId);
+    home.notify();
+  }
+
+  @override
+  Future<void> saveReceipt(String homeId, Receipt receipt) async {
+    final home = _homes[homeId]!;
+    home.receipts.add(receipt);
+    final bought = boughtItemIds(home.items, receipt);
+    for (var i = 0; i < home.items.length; i++) {
+      if (bought.contains(home.items[i].id)) {
+        home.items[i] = home.items[i].copyWith(isChecked: true);
+      }
+    }
+    home.notify();
+  }
+}
+
+class _Home {
+  final items = <ShoppingItem>[];
+  final members = <Member>[];
+  final receipts = <Receipt>[];
+  final changes = StreamController<void>.broadcast();
+
+  void notify() => changes.add(null);
+}

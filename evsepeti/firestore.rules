@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMember(homeId) {
+      return signedIn() && exists(/databases/$(database)/documents/homes/$(homeId)/members/$(request.auth.uid));
+    }
+    function isNewHome(homeId) {
+      return !exists(/databases/$(database)/documents/homes/$(homeId))
+        && getAfter(/databases/$(database)/documents/homes/$(homeId)).data.ownerId == request.auth.uid;
+    }
+    function hasInvite(homeId) {
+      let invite = get(/databases/$(database)/documents/invites/$(request.resource.data.code)).data;
+      return invite.homeId == homeId && invite.expiresAt > request.time;
+    }
+
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /homes/{homeId} {
+      allow create: if signedIn() && request.resource.data.ownerId == request.auth.uid;
+
+      match /members/{uid} {
+        allow read: if isMember(homeId) || (signedIn() && request.auth.uid == uid);
+        allow create: if signedIn() && request.auth.uid == uid
+          && (isNewHome(homeId) || hasInvite(homeId));
+        allow update: if isMember(homeId) && request.auth.uid == uid;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
+      match /items/{itemId} {
+        allow read, write: if isMember(homeId);
+      }
+      match /receipts/{receiptId} {
+        allow read, create: if isMember(homeId);
+      }
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if isMember(request.resource.data.homeId)
+        && request.resource.data.expiresAt <= request.time + duration.value(25, 'h');
+    }
+  }
+}

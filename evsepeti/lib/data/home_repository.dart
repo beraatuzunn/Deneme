@@ -1,0 +1,39 @@
+import 'dart:async';
+
+import 'models.dart';
+
+/// Ev ve ortak liste işlemleri.
+abstract interface class HomeRepository {
+  Future<Session> createHome(String userName);
+  Future<Session> joinHome(String userName, String code);
+  Future<Invite> createInvite(String homeId);
+
+  /// Oturumdaki hesabın kayıtlı evi; yoksa null.
+  FutureOr<Session?> restoreSession();
+  Future<void> leaveHome(Session session);
+
+  Stream<List<ShoppingItem>> watchItems(String homeId);
+  Future<void> addItem(
+    String homeId, {
+    required String name,
+    required String quantity,
+    required Member addedBy,
+    String market = '',
+  });
+  Future<void> setChecked(String homeId, String itemId, bool isChecked);
+  Future<void> setMarket(String homeId, String itemId, String market);
+
+  Future<void> deleteItem(String homeId, String itemId);
+
+  Stream<List<Member>> watchMembers(String homeId);
+  Stream<List<Receipt>> watchReceipts(String homeId);
+
+  /// Fişi kaydeder ve alınan liste ürünlerini işaretler.
+  Future<void> saveReceipt(String homeId, Receipt receipt);
+}
+
+class InviteException implements Exception {
+  const InviteException(this.message);
+
+  final String message;
+}
