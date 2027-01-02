@@ -359,3 +359,16 @@ listeler, ev bildirimi (FCM), hatırlatıcılar, web OCR.
 - Yeni dosyalar: `lib/products/unit.dart`, `lib/products/estimate.dart`,
   `lib/format/quantity.dart`, `lib/widgets/amount_sheet.dart`,
   `test/amount_test.dart`.
+- Aşama 4, sık alınanlar ve şablonlar: Liste'de saat simgesi (en çok
+  eklenen 20 ürün, dokununca eklenir) ve yer imi simgesi (listeyi şablon
+  olarak kaydet; şablonu listeye ekle ya da sil). Henüz analiz/test
+  edilmedi.
+- Yeni koleksiyonlar: `homes/{id}/products` (ürün sayacı: ad, `count`, son
+  hali) ve `homes/{id}/templates` (`name`, `items`). `firestore.rules`
+  güncellendi: konsola yeniden yapıştırılıp yayımlanmalı.
+- Karar: birleştirmede listede alınmamış aynı ürün atlanır, miktarı
+  değişmez. Sayaç yalnız bu aşamadan sonraki eklemeleri sayar. Reyon seçimi
+  artık sayaçta da saklanır (silinen ürün unutulmaz).
+- Yeni dosyalar: `lib/data/list_template.dart`,
+  `lib/widgets/frequent_sheet.dart`, `lib/widgets/template_sheet.dart`,
+  `test/template_test.dart`.

@@ -34,6 +34,12 @@ service cloud.firestore {
       match /receipts/{receiptId} {
         allow read, create: if isMember(homeId);
       }
+      match /products/{productId} {
+        allow read, write: if isMember(homeId);
+      }
+      match /templates/{templateId} {
+        allow read, write: if isMember(homeId);
+      }
     }
 
     match /invites/{code} {

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../format/text.dart';
 import '../products/aisle.dart';
 import '../products/product_memory.dart';
 import '../products/unit.dart';
 import 'home_repository.dart';
+import 'list_template.dart';
 import 'models.dart';
 
 /// Geçici depo: veriler uygulama kapanınca silinir.
@@ -110,19 +112,100 @@ class InMemoryHomeRepository implements HomeRepository {
     Unit unit = Unit.adet,
     String market = '',
     Aisle category = Aisle.diger,
+    int? unitPriceKurus,
   }) async {
     final home = _homes[homeId]!;
+    final index = _productIndex(home, name);
+    final stat = ProductStat(
+      item: TemplateItem(
+        name: name,
+        quantity: quantity,
+        unit: unit,
+        market: market,
+        category: category,
+      ),
+      count: (index < 0 ? 0 : home.products[index].count) + 1,
+      lastAddedAt: _now(),
+    );
+    if (index < 0) {
+      home.products.add(stat);
+    } else {
+      home.products[index] = stat;
+    }
     home.items.add(
       ShoppingItem(
         id: _newId(),
         name: name,
         quantity: quantity,
         unit: unit,
+        unitPriceKurus: unitPriceKurus,
         addedBy: addedBy,
         market: market,
         category: category,
       ),
     );
+    home.notify();
+  }
+
+  int _productIndex(_Home home, String name) {
+    final key = productKey(name);
+    return home.products.indexWhere((p) => productKey(p.item.name) == key);
+  }
+
+  @override
+  Stream<List<ProductStat>> watchProducts(String homeId) {
+    final home = _homes[homeId]!;
+    return _watch(home, home.products);
+  }
+
+  @override
+  Future<void> rememberAisle(String homeId, String name, Aisle category) async {
+    final home = _homes[homeId]!;
+    final index = _productIndex(home, name);
+    final old = index < 0 ? null : home.products[index];
+    final item = old?.item;
+    final stat = ProductStat(
+      item: TemplateItem(
+        name: name,
+        quantity: item?.quantity ?? 1.0,
+        unit: item?.unit ?? Unit.adet,
+        market: item?.market ?? '',
+        category: category,
+      ),
+      count: old?.count ?? 0,
+      lastAddedAt: old?.lastAddedAt,
+    );
+    if (index < 0) {
+      home.products.add(stat);
+    } else {
+      home.products[index] = stat;
+    }
+    home.notify();
+  }
+
+  @override
+  Stream<List<ListTemplate>> watchTemplates(String homeId) {
+    final home = _homes[homeId]!;
+    return _watch(home, home.templates);
+  }
+
+  @override
+  Future<void> saveTemplate(
+    String homeId,
+    String name,
+    List<TemplateItem> items,
+  ) async {
+    final home = _homes[homeId]!;
+    home.templates.add(
+      ListTemplate(id: _newId(), name: name, items: List.unmodifiable(items)),
+    );
+    home.notify();
+  }
+
+  @override
+  Future<void> deleteTemplate(String homeId, String templateId) async {
+    final home = _homes[homeId]!;
+    home.templates.removeWhere((template) => template.id == templateId);
     home.notify();
   }
 
@@ -210,6 +293,8 @@ class _Home {
   final items = <ShoppingItem>[];
   final members = <Member>[];
   final receipts = <Receipt>[];
+  final products = <ProductStat>[];
+  final templates = <ListTemplate>[];
   final changes = StreamController<void>.broadcast();
 
   void notify() => changes.add(null);

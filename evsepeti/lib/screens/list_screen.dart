@@ -14,8 +14,10 @@ import '../widgets/aisle_picker.dart';
 import '../widgets/amount_sheet.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/frequent_sheet.dart';
 import '../widgets/item_tile.dart';
 import '../widgets/market_picker.dart';
+import '../widgets/template_sheet.dart';
 import 'reminder_screen.dart';
 import 'scan_receipt.dart';
 
@@ -204,17 +206,33 @@ class ListScreen extends ConsumerWidget {
                 ],
               ),
             ),
-          if (all.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  estimateLabel(all),
-                  style: Theme.of(context).textTheme.titleMedium,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: all.isEmpty
+                      ? const SizedBox.shrink()
+                      : Text(
+                          estimateLabel(all),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                 ),
-              ),
+                IconButton(
+                  tooltip: 'Sık alınanlar',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => showFrequentProducts(context),
+                  icon: const Icon(Icons.history),
+                ),
+                IconButton(
+                  tooltip: 'Şablonlar',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => showTemplates(context),
+                  icon: const Icon(Icons.bookmarks_outlined),
+                ),
+              ],
             ),
+          ),
           AddItemBar(
             markets: used,
             suggestAisle: memory.aisleFor,
@@ -292,6 +310,11 @@ class ListScreen extends ConsumerWidget {
                     await repository.setCategory(
                       session.homeId,
                       item.id,
+                      aisle,
+                    );
+                    await repository.rememberAisle(
+                      session.homeId,
+                      item.name,
                       aisle,
                     );
                   },

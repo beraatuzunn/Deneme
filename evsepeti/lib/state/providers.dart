@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/home_repository.dart';
 import '../data/in_memory_home_repository.dart';
+import '../data/list_template.dart';
 import '../data/models.dart';
 import '../products/aisle.dart';
 import '../products/price_history.dart';
@@ -101,6 +102,18 @@ final receiptsProvider = StreamProvider<List<Receipt>>((ref) {
   return ref.watch(homeRepositoryProvider).watchReceipts(session.homeId);
 });
 
+final productsProvider = StreamProvider<List<ProductStat>>((ref) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(const []);
+  return ref.watch(homeRepositoryProvider).watchProducts(session.homeId);
+});
+
+final templatesProvider = StreamProvider<List<ListTemplate>>((ref) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(const []);
+  return ref.watch(homeRepositoryProvider).watchTemplates(session.homeId);
+});
+
 final productMemoryProvider = Provider<ProductMemory>(
   (ref) => ProductMemory(
     receipts: switch (ref.watch(receiptsProvider)) {
@@ -108,6 +121,10 @@ final productMemoryProvider = Provider<ProductMemory>(
       _ => const [],
     },
     items: switch (ref.watch(itemsProvider)) {
+      AsyncData(:final value) => value,
+      _ => const [],
+    },
+    stats: switch (ref.watch(productsProvider)) {
       AsyncData(:final value) => value,
       _ => const [],
     },

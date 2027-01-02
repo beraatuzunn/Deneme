@@ -5,10 +5,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../format/quantity.dart';
+import '../format/text.dart';
 import '../products/aisle.dart';
 import '../products/product_memory.dart';
 import '../products/unit.dart';
 import 'home_repository.dart';
+import 'list_template.dart';
 import 'models.dart';
 
 typedef _Json = Map<String, dynamic>;
@@ -131,6 +133,7 @@ class FirestoreHomeRepository implements HomeRepository {
     Unit unit = Unit.adet,
     String market = '',
     Aisle category = Aisle.diger,
+    int? unitPriceKurus,
   }) async {
     unawaited(
       _sub(homeId, 'items').add({
@@ -140,10 +143,69 @@ class FirestoreHomeRepository implements HomeRepository {
         'addedBy': _person(addedBy),
         'market': market,
         'category': category.name,
+        if (unitPriceKurus != null) 'unitPrice': unitPriceKurus / 100,
         'isChecked': false,
         'createdAt': Timestamp.now(),
       }),
     );
+    unawaited(
+      _sub(homeId, 'products').doc(_productId(name)).set({
+        'name': name,
+        'count': FieldValue.increment(1),
+        'quantity': quantity,
+        'unit': unit.name,
+        'market': market,
+        'category': category.name,
+        'lastAddedAt': Timestamp.now(),
+      }, SetOptions(merge: true)),
+    );
+  }
+
+  // '/' belge kimliğinde kullanılamaz.
+  String _productId(String name) =>
+      'p_${Uri.encodeComponent(productKey(name))}';
+
+  @override
+  Stream<List<ProductStat>> watchProducts(String homeId) =>
+      _sub(homeId, 'products').snapshots().map(
+        (s) => [for (final doc in s.docs) _stat(doc.data())],
+      );
+
+  @override
+  Future<void> rememberAisle(String homeId, String name, Aisle category) async {
+    unawaited(
+      _sub(homeId, 'products').doc(_productId(name)).set({
+        'name': name,
+        'category': category.name,
+      }, SetOptions(merge: true)),
+    );
+  }
+
+  @override
+  Stream<List<ListTemplate>> watchTemplates(String homeId) =>
+      _sub(homeId, 'templates')
+          .orderBy('createdAt')
+          .snapshots()
+          .map((s) => [for (final doc in s.docs) _template(doc)]);
+
+  @override
+  Future<void> saveTemplate(
+    String homeId,
+    String name,
+    List<TemplateItem> items,
+  ) async {
+    unawaited(
+      _sub(homeId, 'templates').add({
+        'name': name,
+        'items': [for (final item in items) _templateJson(item)],
+        'createdAt': Timestamp.now(),
+      }),
+    );
+  }
+
+  @override
+  Future<void> deleteTemplate(String homeId, String templateId) async {
+    unawaited(_sub(homeId, 'templates').doc(templateId).delete());
   }
 
   @override
@@ -261,6 +323,48 @@ class FirestoreHomeRepository implements HomeRepository {
       market: data['market'] as String,
       category: Aisle.fromCode(data['category']),
     );
+  }
+
+  ProductStat _stat(_Json data) => ProductStat(
+    item: _templateItem(data),
+    count: (data['count'] as num?)?.toInt() ?? 0,
+    lastAddedAt: (data['lastAddedAt'] as Timestamp?)?.toDate(),
+  );
+
+  ListTemplate _template(QueryDocumentSnapshot<_Json> doc) {
+    final data = doc.data();
+    return ListTemplate(
+      id: doc.id,
+      name: data['name'] as String,
+      items: [
+        for (final item in data['items'] as List) _templateItem(item as Map),
+      ],
+    );
+  }
+
+  TemplateItem _templateItem(Map<dynamic, dynamic> data) {
+    final price = data['unitPrice'] as num?;
+    return TemplateItem(
+      name: data['name'] as String,
+      quantity: (data['quantity'] as num?)?.toDouble() ?? 1.0,
+      unit: Unit.fromCode(data['unit']) ?? Unit.adet,
+      unitPriceKurus: price == null ? null : (price * 100).round(),
+      market: data['market'] as String? ?? '',
+      category: Aisle.fromCode(data['category']),
+    );
+  }
+
+  _Json _templateJson(TemplateItem item) {
+    final price = item.unitPriceKurus;
+    final category = item.category;
+    return {
+      'name': item.name,
+      'quantity': item.quantity,
+      'unit': item.unit.name,
+      'market': item.market,
+      if (price != null) 'unitPrice': price / 100,
+      if (category != null) 'category': category.name,
+    };
   }
 
   Receipt _receipt(_Json data) => Receipt(

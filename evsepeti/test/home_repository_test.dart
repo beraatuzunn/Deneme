@@ -1,5 +1,6 @@
 import 'package:evsepeti/data/home_repository.dart';
 import 'package:evsepeti/data/in_memory_home_repository.dart';
+import 'package:evsepeti/data/list_template.dart';
 import 'package:evsepeti/data/models.dart';
 import 'package:evsepeti/format/money.dart';
 import 'package:evsepeti/products/aisle.dart';
@@ -95,6 +96,31 @@ void main() {
     item = (await repository.watchItems(homeId).first).single;
     expect(item.amountLabel, '1 kg');
     expect(item.estimateKurus, isNull);
+  });
+
+  test('eklenen ürün sayılır, şablon kaydedilip silinir', () async {
+    final repository = InMemoryHomeRepository();
+    final session = await repository.createHome('Mert');
+    final homeId = session.homeId;
+    await repository.addItem(homeId, name: 'Süt', addedBy: session.member);
+    await repository.addItem(
+      homeId,
+      name: 'süt',
+      quantity: 2,
+      addedBy: session.member,
+    );
+    final stat = (await repository.watchProducts(homeId).first).single;
+    expect(stat.count, 2);
+    expect(stat.item.quantity, 2);
+
+    await repository.saveTemplate(homeId, 'Haftalık', const [
+      TemplateItem(name: 'Süt', quantity: 2),
+    ]);
+    final template = (await repository.watchTemplates(homeId).first).single;
+    expect(template.items.single.quantity, 2);
+
+    await repository.deleteTemplate(homeId, template.id);
+    expect(await repository.watchTemplates(homeId).first, isEmpty);
   });
 
   test('kuruş Türkçe biçimde yazılır', () {

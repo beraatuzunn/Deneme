@@ -1,3 +1,4 @@
+import '../data/list_template.dart';
 import '../data/models.dart';
 import '../format/text.dart';
 import 'aisle.dart';
@@ -7,7 +8,15 @@ class ProductMemory {
   ProductMemory({
     List<Receipt> receipts = const [],
     List<ShoppingItem> items = const [],
+    List<ProductStat> stats = const [],
   }) {
+    _frequent
+      ..addAll(stats.where((stat) => stat.count > 0))
+      ..sort(_byFrequency);
+    // Reyonda en düşük öncelik sayaçta: fişler ve liste üstüne yazar.
+    for (final stat in stats) {
+      _remember(stat.item.name, stat.item.category);
+    }
     // Alınmamış liste ürünleri seçim listesinde üstte görünür.
     for (final item in [
       ...items.where((item) => !item.isChecked),
@@ -36,6 +45,10 @@ class ProductMemory {
   final _aisles = <String, Aisle>{};
   final _products = <String, String>{};
   final _aliases = <String, String>{};
+  final _frequent = <ProductStat>[];
+
+  /// Listeye en çok eklenen ürünler.
+  List<ProductStat> get frequent => List.unmodifiable(_frequent);
 
   List<String> get products => List.unmodifiable(_products.values);
 
@@ -53,6 +66,14 @@ class ProductMemory {
     if (key.isEmpty) return null;
     return _aliases[key] ?? _products[key];
   }
+}
+
+/// Çok eklenen önce; eşitse son eklenen, sonra ada göre.
+int _byFrequency(ProductStat a, ProductStat b) {
+  if (a.count != b.count) return b.count.compareTo(a.count);
+  final epoch = DateTime(0);
+  final byDate = (b.lastAddedAt ?? epoch).compareTo(a.lastAddedAt ?? epoch);
+  return byDate != 0 ? byDate : a.item.name.compareTo(b.item.name);
 }
 
 /// Fişteki reyonun yazılacağı liste ürünleri (kimlik → reyon).

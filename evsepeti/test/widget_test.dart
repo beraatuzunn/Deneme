@@ -131,6 +131,53 @@ void main() {
     expect(find.text('3 adet · 120,00 ₺ · Mert ekledi'), findsOneWidget);
   });
 
+  testWidgets('silinen ürün sık alınanlardan geri eklenir', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await createHome(tester, 'Mert');
+    await addItem(tester, 'Süt', '2');
+    await tapAndSettle(tester, find.byTooltip('Sil'));
+    expect(find.text('Liste boş'), findsOneWidget);
+
+    await tapAndSettle(tester, find.byTooltip('Sık alınanlar'));
+    expect(find.text('1 kez eklendi'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Süt'));
+
+    expect(find.text('Listede'), findsOneWidget);
+    expect(find.text('2 adet · ? ₺ · Mert ekledi'), findsOneWidget);
+  });
+
+  testWidgets('şablon kaydedilir ve listeyle birleşir', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await createHome(tester, 'Mert');
+    await addItem(tester, 'Süt', '2');
+    await addItem(tester, 'Ekmek', '1');
+
+    await tapAndSettle(tester, find.byTooltip('Şablonlar'));
+    await tapAndSettle(tester, find.text('Bu listeyi şablon olarak kaydet'));
+    await tapAndSettle(tester, find.text('Kaydet'));
+    expect(find.text('2 ürün'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // İlk satır Süt: Süt Ürünleri grubu Diğer'den önce gelir.
+    await tapAndSettle(tester, find.byTooltip('Sil').first);
+    expect(find.text('Süt'), findsNothing);
+
+    await tapAndSettle(tester, find.byTooltip('Şablonlar'));
+    await tapAndSettle(tester, find.text('Haftalık liste'));
+
+    expect(
+      find.text('1 ürün eklendi, 1 tanesi zaten listedeydi.'),
+      findsOneWidget,
+    );
+    expect(find.text('Süt'), findsOneWidget);
+    expect(find.text('Ekmek'), findsOneWidget);
+  });
+
   testWidgets('kodla katılan Ayşe, Mert\'in sütünü görür', (tester) async {
     await createHome(tester, 'Mert');
     await addItem(tester, 'Süt', '1');
