@@ -4,15 +4,19 @@ import '../data/home_repository.dart';
 import '../data/in_memory_home_repository.dart';
 import '../data/list_template.dart';
 import '../data/models.dart';
+import '../data/shopping_list.dart';
+import '../ocr/ocr_service.dart';
 import '../products/aisle.dart';
 import '../products/price_history.dart';
 import '../products/product_memory.dart';
-import '../receipt/ml_kit_receipt_reader.dart';
+import '../receipt/device_receipt_reader.dart';
 import '../receipt/receipt_reader.dart';
+import '../reminders/reminder.dart';
+import '../reminders/reminder_scheduler.dart';
 import 'auth.dart';
 
 final receiptReaderProvider = Provider<ReceiptReader>(
-  (ref) => MlKitReceiptReader(),
+  (ref) => DeviceReceiptReader(createOcrService()),
 );
 
 /// Uygulamada `main.dart` Firestore deposunu verir; testler bunu kullanır.
@@ -65,6 +69,18 @@ final shoppingModeProvider = NotifierProvider<ShoppingModeNotifier, bool>(
   ShoppingModeNotifier.new,
 );
 
+/// "Bana atananlar" filtresi.
+class OnlyMineNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
+
+final onlyMineProvider = NotifierProvider<OnlyMineNotifier, bool>(
+  OnlyMineNotifier.new,
+);
+
 /// Kapatılan (market, reyon) grupları; uygulama açıkken tutulur.
 class CollapsedAislesNotifier extends Notifier<Set<(String, Aisle)>> {
   @override
@@ -87,7 +103,10 @@ final collapsedAislesProvider =
 final itemsProvider = StreamProvider<List<ShoppingItem>>((ref) {
   final session = ref.watch(sessionProvider);
   if (session == null) return Stream.value(const []);
-  return ref.watch(homeRepositoryProvider).watchItems(session.homeId);
+  return ref.watch(homeRepositoryProvider).watchItems(
+        session.homeId,
+        ref.watch(currentListProvider) ?? ShoppingList.defaultId,
+      );
 });
 
 final membersProvider = StreamProvider<List<Member>>((ref) {
@@ -137,3 +156,68 @@ final priceHistoryProvider = Provider<List<ProductPrices>>(
     _ => const [],
   },
 );
+
+/// Açık liste; null: "Listeler" ekranı. Oturum değişince sıfırlanır.
+class CurrentListNotifier extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(sessionProvider);
+    return null;
+  }
+
+  void set(String? id) => state = id;
+}
+
+final currentListProvider = NotifierProvider<CurrentListNotifier, String?>(
+  CurrentListNotifier.new,
+);
+
+final listsProvider = StreamProvider<List<ShoppingList>>((ref) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(const []);
+  return ref.watch(homeRepositoryProvider).watchLists(session.homeId);
+});
+
+final listItemsProvider = StreamProvider.family<List<ShoppingItem>, String>((
+  ref,
+  listId,
+) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(const []);
+  return ref.watch(homeRepositoryProvider).watchItems(session.homeId, listId);
+});
+
+final legacyItemsProvider = StreamProvider<List<ShoppingItem>>((ref) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(const []);
+  return ref.watch(homeRepositoryProvider).watchLegacyItems(session.homeId);
+});
+
+/// Uygulamada `main.dart` gerçek zamanlayıcıyı verir; testler bunu kullanır.
+final reminderSchedulerProvider = Provider<ReminderScheduler>(
+  (ref) => NoopReminderScheduler(),
+);
+
+final remindersProvider = StreamProvider<List<Reminder>>((ref) {
+  final session = ref.watch(sessionProvider);
+  if (session == null) return Stream.value(const []);
+  return ref
+      .watch(homeRepositoryProvider)
+      .watchReminders(session.homeId, session.member.id);
+});
+
+/// Bu cihazda kurulu olması gerekenler; null: henüz bilinmiyor, dokunma.
+final deviceRemindersProvider = Provider<List<Reminder>?>((ref) {
+  if (ref.watch(accountProvider) == null) return const [];
+  if (ref.watch(sessionProvider) != null) {
+    return switch (ref.watch(remindersProvider)) {
+      AsyncData(:final value) => value,
+      _ => null,
+    };
+  }
+  // Ev yok: yükleme sürerken ya da hata varken kurulu olanlar silinmez.
+  return switch (ref.watch(restoreSessionProvider)) {
+    AsyncData(value: null) => const [],
+    _ => null,
+  };
+});

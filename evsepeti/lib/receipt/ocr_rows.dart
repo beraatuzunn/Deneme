@@ -1,3 +1,5 @@
+import 'dart:math';
+
 /// Cihazdaki okumanın verdiği bir metin parçası (piksel).
 class OcrPiece {
   const OcrPiece(
@@ -15,6 +17,26 @@ class OcrPiece {
 
   /// Metnin eğimi (dy / dx); eğik çekilen fotoğraf için.
   final double slope;
+}
+
+/// Köşeleri sol üstten saat yönünde verilen metin kutusu.
+OcrPiece pieceFromCorners(String text, List<Point<double>> corners) {
+  final xs = [for (final corner in corners) corner.x];
+  final ys = [for (final corner in corners) corner.y];
+  var height = ys.reduce(max) - ys.reduce(min);
+  var slope = 0.0;
+  if (corners.length == 4) {
+    height = corners[0].distanceTo(corners[3]);
+    final width = corners[1].x - corners[0].x;
+    if (width != 0) slope = (corners[1].y - corners[0].y) / width;
+  }
+  return OcrPiece(
+    text,
+    centerX: (xs.reduce(max) + xs.reduce(min)) / 2,
+    centerY: (ys.reduce(max) + ys.reduce(min)) / 2,
+    height: height,
+    slope: slope,
+  );
 }
 
 /// Ayrı okunan ad ve tutarı aynı satırda birleştirir.

@@ -9,6 +9,7 @@ import 'screens/onboarding_screen.dart';
 import 'state/auth.dart';
 import 'state/providers.dart';
 import 'theme/app_theme.dart';
+import 'widgets/reminder_keeper.dart';
 
 class EvSepetiApp extends StatelessWidget {
   const EvSepetiApp({super.key});
@@ -22,6 +23,7 @@ class EvSepetiApp extends StatelessWidget {
       locale: const Locale('tr', 'TR'),
       supportedLocales: const [Locale('tr', 'TR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => ReminderKeeper(child: child!),
       home: const _Root(),
     );
   }

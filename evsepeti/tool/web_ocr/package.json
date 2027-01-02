@@ -1,0 +1,12 @@
+{
+  "name": "evsepeti-web-ocr",
+  "private": true,
+  "dependencies": {
+    "@paddleocr/paddleocr-js": "0.4.2",
+    "esbuild": "0.28.2",
+    "onnxruntime-web": "1.24.3"
+  },
+  "scripts": {
+    "build": "esbuild entry.js --bundle --format=iife --platform=browser --target=es2022 --minify --legal-comments=eof --external:fs --external:path --external:crypto --outfile=../../web/paddleocr_bundle.js"
+  }
+}

@@ -28,8 +28,23 @@ service cloud.firestore {
         allow update: if isMember(homeId) && request.auth.uid == uid;
         allow delete: if signedIn() && request.auth.uid == uid;
       }
+      function validAssignee() {
+        let next = request.resource.data.get('assignedTo', null);
+        return next == null
+          || (resource != null && next == resource.data.get('assignedTo', null))
+          || exists(/databases/$(database)/documents/homes/$(homeId)/members/$(next));
+      }
+      // Eski tek liste: eski sürümler ve taşıma için.
       match /items/{itemId} {
-        allow read, write: if isMember(homeId);
+        allow read, delete: if isMember(homeId);
+        allow create, update: if isMember(homeId) && validAssignee();
+      }
+      match /lists/{listId} {
+        allow read, create, update: if isMember(homeId);
+        match /items/{itemId} {
+          allow read, delete: if isMember(homeId);
+          allow create, update: if isMember(homeId) && validAssignee();
+        }
       }
       match /receipts/{receiptId} {
         allow read, create: if isMember(homeId);
@@ -39,6 +54,18 @@ service cloud.firestore {
       }
       match /templates/{templateId} {
         allow read, write: if isMember(homeId);
+      }
+      // Hatırlatıcılar kişiseldir: yalnız oluşturan görür ve değiştirir.
+      function validReminder() {
+        return request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.type in ['sabit', 'degisken'];
+      }
+      match /reminders/{reminderId} {
+        allow read, delete: if isMember(homeId)
+          && resource.data.createdBy == request.auth.uid;
+        allow create: if isMember(homeId) && validReminder();
+        allow update: if isMember(homeId) && validReminder()
+          && resource.data.createdBy == request.auth.uid;
       }
     }
 

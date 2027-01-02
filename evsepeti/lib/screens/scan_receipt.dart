@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/home_repository.dart';
 import '../products/product_memory.dart';
 import '../receipt/parsed_receipt.dart';
 import '../receipt/receipt_parser.dart';
@@ -10,7 +12,11 @@ import 'receipt_review_screen.dart';
 enum _Source { camera, gallery, manual }
 
 /// Kaynak sorar; fotoğrafı okur ya da boş fişi elle doldurmak için açar.
-Future<void> addReceipt(BuildContext context, WidgetRef ref) async {
+Future<void> addReceipt(
+  BuildContext context,
+  WidgetRef ref, {
+  String? listId,
+}) async {
   final source = await showModalBottomSheet<_Source>(
     context: context,
     builder: (context) => SafeArea(
@@ -47,7 +53,10 @@ Future<void> addReceipt(BuildContext context, WidgetRef ref) async {
 
   Future<ProductMemory> loadMemory() async => ProductMemory(
     receipts: await repository.watchReceipts(homeId).first,
-    items: await repository.watchItems(homeId).first,
+    items: [
+      for (final id in await repository.receiptListIds(homeId, listId))
+        ...await repository.watchItems(homeId, id).first,
+    ],
   );
 
   if (source == _Source.manual) {
@@ -57,6 +66,7 @@ Future<void> addReceipt(BuildContext context, WidgetRef ref) async {
         builder: (_) => ReceiptReviewScreen(
           receipt: const ParsedReceipt(),
           memory: memory,
+          listId: listId,
           isManual: true,
         ),
       ),
@@ -76,7 +86,23 @@ Future<void> addReceipt(BuildContext context, WidgetRef ref) async {
       // Geri tuşu kapatırsa aşağıdaki pop yanlış sayfayı kapatır.
       builder: (_) => const PopScope(
         canPop: false,
-        child: Center(child: CircularProgressIndicator()),
+        // Web'de ilk okumada model indirilir; neden beklendiği yazılır.
+        child: kIsWeb
+            ? AlertDialog(
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 16),
+                    Text(
+                      'Fiş okunuyor…\nİlk seferde okuma modeli indirilir, '
+                      'biraz sürebilir.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              )
+            : Center(child: CircularProgressIndicator()),
       ),
     );
     loading = true;
@@ -100,6 +126,7 @@ Future<void> addReceipt(BuildContext context, WidgetRef ref) async {
         receipt: parseReceipt(rows),
         ocrRows: rows,
         memory: memory,
+        listId: listId,
       ),
     ),
   );

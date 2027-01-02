@@ -29,16 +29,17 @@ void main() {
     final homeId = session.homeId;
     await repository.addItem(
       homeId,
+      'varsayilan',
       name: 'Süt',
       addedBy: session.member,
     );
-    final id = (await repository.watchItems(homeId).first).single.id;
+    final id = (await repository.watchItems(homeId, 'varsayilan').first).single.id;
 
-    await repository.setChecked(homeId, id, true);
-    expect((await repository.watchItems(homeId).first).single.checkedAt, now);
+    await repository.setChecked(homeId,'varsayilan', id, true);
+    expect((await repository.watchItems(homeId, 'varsayilan').first).single.checkedAt, now);
 
-    await repository.setChecked(homeId, id, false);
-    expect((await repository.watchItems(homeId).first).single.checkedAt, isNull);
+    await repository.setChecked(homeId,'varsayilan', id, false);
+    expect((await repository.watchItems(homeId, 'varsayilan').first).single.checkedAt, isNull);
   });
 
   test('fişte seçilen reyon listedeki aynı ürüne yazılır', () async {
@@ -47,6 +48,7 @@ void main() {
     final homeId = session.homeId;
     await repository.addItem(
       homeId,
+      'varsayilan',
       name: 'Pril',
       addedBy: session.member,
     );
@@ -69,7 +71,7 @@ void main() {
       ),
     );
 
-    final item = (await repository.watchItems(homeId).first).single;
+    final item = (await repository.watchItems(homeId, 'varsayilan').first).single;
     expect(item.category, Aisle.temizlik);
     expect(item.isChecked, isTrue);
   });
@@ -78,22 +80,23 @@ void main() {
     final repository = InMemoryHomeRepository();
     final session = await repository.createHome('Mert');
     final homeId = session.homeId;
-    await repository.addItem(homeId, name: 'Kaşar', addedBy: session.member);
-    final id = (await repository.watchItems(homeId).first).single.id;
+    await repository.addItem(homeId,'varsayilan', name: 'Kaşar', addedBy: session.member);
+    final id = (await repository.watchItems(homeId, 'varsayilan').first).single.id;
 
     await repository.setAmount(
       homeId,
+      'varsayilan',
       id,
       quantity: 500,
       unit: Unit.g,
       unitPriceKurus: 24000,
     );
-    var item = (await repository.watchItems(homeId).first).single;
+    var item = (await repository.watchItems(homeId, 'varsayilan').first).single;
     expect(item.amountLabel, '500 g');
     expect(item.estimateKurus, 12000);
 
-    await repository.setAmount(homeId, id, quantity: 1, unit: Unit.kg);
-    item = (await repository.watchItems(homeId).first).single;
+    await repository.setAmount(homeId,'varsayilan', id, quantity: 1, unit: Unit.kg);
+    item = (await repository.watchItems(homeId, 'varsayilan').first).single;
     expect(item.amountLabel, '1 kg');
     expect(item.estimateKurus, isNull);
   });
@@ -102,9 +105,10 @@ void main() {
     final repository = InMemoryHomeRepository();
     final session = await repository.createHome('Mert');
     final homeId = session.homeId;
-    await repository.addItem(homeId, name: 'Süt', addedBy: session.member);
+    await repository.addItem(homeId,'varsayilan', name: 'Süt', addedBy: session.member);
     await repository.addItem(
       homeId,
+      'varsayilan',
       name: 'süt',
       quantity: 2,
       addedBy: session.member,

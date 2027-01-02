@@ -25,6 +25,7 @@ Future<void> createHome(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('userName')), name);
   await tapAndSettle(tester, find.text('Ev oluştur'));
+  await tapAndSettle(tester, find.text('Varsayılan liste'));
 }
 
 Future<void> addItem(WidgetTester tester, String name, String quantity) async {
@@ -182,6 +183,7 @@ void main() {
     await createHome(tester, 'Mert');
     await addItem(tester, 'Süt', '1');
 
+    await tapAndSettle(tester, find.byType(BackButton));
     await tapAndSettle(tester, find.byTooltip('Davet kodu'));
     final code = tester
         .widget<SelectableText>(find.byKey(const Key('inviteCode')))
@@ -193,6 +195,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('userName')), 'Ayşe');
     await tester.enterText(find.byKey(const Key('joinCode')), code);
     await tapAndSettle(tester, find.text('Koda katıl'));
+    await tapAndSettle(tester, find.text('Varsayılan liste'));
 
     expect(find.text('Süt'), findsOneWidget);
     expect(find.text('1 adet · ? ₺ · Mert ekledi'), findsOneWidget);

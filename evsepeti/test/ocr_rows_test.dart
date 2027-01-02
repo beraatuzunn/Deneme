@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:evsepeti/receipt/ocr_rows.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,5 +30,19 @@ void main() {
     ]);
 
     expect(rows, ['SÜT *42,50', 'EKMEK *10,00']);
+  });
+
+  test('köşelerden merkez, yükseklik ve eğim çıkar', () {
+    final result = pieceFromCorners('SÜT', const [
+      Point(0, 0),
+      Point(100, 10),
+      Point(100, 30),
+      Point(0, 20),
+    ]);
+
+    expect(result.centerX, 50);
+    expect(result.centerY, 15);
+    expect(result.height, 20);
+    expect(result.slope, 0.1);
   });
 }

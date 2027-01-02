@@ -21,12 +21,16 @@ class ReceiptReviewScreen extends ConsumerStatefulWidget {
     super.key,
     required this.receipt,
     required this.memory,
+    this.listId,
     this.isManual = false,
     this.ocrRows = const [],
   });
 
   final ParsedReceipt receipt;
   final ProductMemory memory;
+
+  /// Fişin eklendiği liste; null: günü gelmiş aktif listeler.
+  final String? listId;
 
   /// Fotoğrafsız, elle doldurulan fiş.
   final bool isManual;
@@ -210,7 +214,7 @@ class _ReceiptReviewScreenState extends ConsumerState<ReceiptReviewScreen> {
     try {
       await ref
           .read(homeRepositoryProvider)
-          .saveReceipt(session.homeId, receipt);
+          .saveReceipt(session.homeId, receipt, listId: widget.listId);
     } catch (_) {
       if (mounted) setState(() => _saving = false);
       showMessage('Fiş kaydedilemedi.');

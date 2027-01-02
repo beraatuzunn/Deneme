@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/home_repository.dart';
 import '../data/list_template.dart';
 import '../format/text.dart';
+import '../data/shopping_list.dart';
 import '../state/providers.dart';
 
 /// Sık alınanlar; dokunulan ürün listeye eklenir, panel açık kalır.
@@ -71,6 +72,7 @@ class _FrequentSheetState extends ConsumerState<_FrequentSheet> {
                     .read(homeRepositoryProvider)
                     .addProduct(
                       session.homeId,
+                      ref.read(currentListProvider) ?? ShoppingList.defaultId,
                       product.item,
                       addedBy: session.member,
                       category: category,

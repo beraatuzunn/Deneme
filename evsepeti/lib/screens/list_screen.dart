@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/home_repository.dart';
 import '../data/models.dart';
+import '../data/shopping_list.dart';
 import '../format/text.dart';
 import '../products/aisle.dart';
 import '../products/estimate.dart';
@@ -12,93 +13,18 @@ import '../state/providers.dart';
 import '../widgets/add_item_bar.dart';
 import '../widgets/aisle_picker.dart';
 import '../widgets/amount_sheet.dart';
-import '../widgets/app_logo.dart';
+import '../widgets/assignee_picker.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/frequent_sheet.dart';
 import '../widgets/item_tile.dart';
 import '../widgets/market_picker.dart';
 import '../widgets/template_sheet.dart';
-import 'reminder_screen.dart';
 import 'scan_receipt.dart';
 
 class ListScreen extends ConsumerWidget {
-  const ListScreen({super.key});
+  const ListScreen({super.key, required this.listId});
 
-  Future<void> _showInvite(
-    BuildContext context,
-    WidgetRef ref,
-    Session session,
-  ) async {
-    final Invite invite;
-    try {
-      invite = await ref
-          .read(homeRepositoryProvider)
-          .createInvite(session.homeId);
-    } on InviteException catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
-      }
-      return;
-    }
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Davet kodu'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SelectableText(
-              invite.code,
-              key: const Key('inviteCode'),
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const Text('24 saat geçerli.'),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () =>
-                Clipboard.setData(ClipboardData(text: invite.code)),
-            child: const Text('Kopyala'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Kapat'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
-    final leave = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Evden çıkılsın mı?'),
-        content: const Text('Geri dönmek için davet kodu gerekir.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Vazgeç'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Çık'),
-          ),
-        ],
-      ),
-    );
-    if (leave != true || !context.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await ref.read(sessionProvider.notifier).leaveHome();
-    } on InviteException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    }
-  }
+  final String listId;
 
   Future<void> _copyUpdate(
     BuildContext context,
@@ -138,6 +64,12 @@ class ListScreen extends ConsumerWidget {
       _ => const <ShoppingItem>[],
     };
     final checked = all.where((item) => item.isChecked).length;
+    final members = switch (ref.watch(membersProvider)) {
+      AsyncData(:final value) => value,
+      _ => const <Member>[],
+    };
+    final names = {for (final member in members) member.id: member.name};
+    final onlyMine = ref.watch(onlyMineProvider);
     final now = DateTime.now();
     String? lastPrice(ShoppingItem item) {
       final product = prices[productKey(item.name)];
@@ -146,11 +78,17 @@ class ListScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const Padding(
-          padding: EdgeInsets.all(10),
-          child: AppLogo(size: 36),
+        leading: BackButton(
+          onPressed: () => ref.read(currentListProvider.notifier).set(null),
         ),
-        title: const Text('Liste'),
+        title: Text(
+          [
+                ShoppingList.standard,
+                if (ref.watch(listsProvider) case AsyncData(:final value))
+                  ...value,
+              ].where((list) => list.id == listId).firstOrNull?.title ??
+              'Liste',
+        ),
         actions: [
           IconButton(
             tooltip: 'Eve haber ver',
@@ -160,30 +98,12 @@ class ListScreen extends ConsumerWidget {
             }),
             icon: const Icon(Icons.campaign_outlined),
           ),
-          IconButton(
-            tooltip: 'Bildirimler',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(builder: (_) => const ReminderScreen()),
-            ),
-            icon: const Icon(Icons.notifications_outlined),
-          ),
-          IconButton(
-            tooltip: 'Davet kodu',
-            onPressed: () => _showInvite(context, ref, session),
-            icon: const Icon(Icons.person_add_alt),
-          ),
-          IconButton(
-            tooltip: 'Evden çık',
-            onPressed: () => _confirmSignOut(context, ref),
-            icon: const Icon(Icons.logout),
-          ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         // İki sekmede düğme var; etiketler çakışmasın.
         heroTag: 'listAddReceipt',
-        onPressed: () => addReceipt(context, ref),
+        onPressed: () => addReceipt(context, ref, listId: listId),
         icon: const Icon(Icons.receipt_long_outlined),
         label: const Text('Fiş ekle'),
       ),
@@ -204,6 +124,19 @@ class ListScreen extends ConsumerWidget {
                   const SizedBox(height: 4),
                   LinearProgressIndicator(value: checked / all.length),
                 ],
+              ),
+            ),
+          // Çip yalnız atama varken görünür.
+          if (onlyMine || all.any((item) => item.assignedTo != null))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FilterChip(
+                  label: const Text('Bana atananlar'),
+                  selected: onlyMine,
+                  onSelected: ref.read(onlyMineProvider.notifier).set,
+                ),
               ),
             ),
           Padding(
@@ -239,8 +172,11 @@ class ListScreen extends ConsumerWidget {
             onAdd: (name, quantity, unit, market, aisle) {
               // Eklenen ürün kapalı grupta kaybolmasın.
               ref.read(collapsedAislesProvider.notifier).expand((market, aisle));
+              // Yeni ürün atanmamış olduğu için filtrede gizlenmesin.
+              ref.read(onlyMineProvider.notifier).set(false);
               repository.addItem(
                 session.homeId,
+                listId,
                 name: name,
                 quantity: quantity,
                 unit: unit,
@@ -263,8 +199,20 @@ class ListScreen extends ConsumerWidget {
                   );
                 }
                 // Alınmayanlar market, içinde reyona göre üstte; alınanlar altta.
-                final open = all.where((item) => !item.isChecked).toList();
-                final done = all.where((item) => item.isChecked).toList();
+                final visible = onlyMine
+                    ? all
+                          .where((item) => item.assignedTo == session.member.id)
+                          .toList()
+                    : all;
+                if (visible.isEmpty) {
+                  return const EmptyState(
+                    icon: Icons.person_outline,
+                    title: 'Sana atanan ürün yok',
+                    message: 'Tüm listeyi görmek için filtreyi kapat.',
+                  );
+                }
+                final open = visible.where((item) => !item.isChecked).toList();
+                final done = visible.where((item) => item.isChecked).toList();
                 final markets = {for (final item in open) item.market}.toList()
                   ..sort((a, b) {
                     if (a.isEmpty != b.isEmpty) return a.isEmpty ? 1 : -1;
@@ -283,21 +231,40 @@ class ListScreen extends ConsumerWidget {
                   key: ValueKey(item.id),
                   item: item,
                   priceLabel: lastPrice(item),
+                  assignee: names[item.assignedTo],
+                  onAssign: () async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final id = await pickAssignee(context, members);
+                    if (id == null) return;
+                    try {
+                      await repository.setAssignee(
+                        session.homeId,
+                        listId,
+                        item.id,
+                        id.isEmpty ? null : id,
+                      );
+                    } on InviteException catch (e) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text(e.message)),
+                      );
+                    }
+                  },
                   isShopping: shopping,
                   onChecked: (value) =>
-                      repository.setChecked(session.homeId, item.id, value),
+                      repository.setChecked(session.homeId, listId, item.id, value),
                   onDelete: () =>
-                      repository.deleteItem(session.homeId, item.id),
+                      repository.deleteItem(session.homeId, listId, item.id),
                   onMarket: () async {
                     final market = await pickMarket(context, used);
                     if (market == null) return;
-                    await repository.setMarket(session.homeId, item.id, market);
+                    await repository.setMarket(session.homeId, listId, item.id, market);
                   },
                   onAmount: () async {
                     final amount = await editAmount(context, item);
                     if (amount == null) return;
                     await repository.setAmount(
                       session.homeId,
+                      listId,
                       item.id,
                       quantity: amount.quantity,
                       unit: amount.unit,
@@ -309,6 +276,7 @@ class ListScreen extends ConsumerWidget {
                     if (aisle == null) return;
                     await repository.setCategory(
                       session.homeId,
+                      listId,
                       item.id,
                       aisle,
                     );

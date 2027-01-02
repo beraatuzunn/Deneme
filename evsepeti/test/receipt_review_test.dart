@@ -42,6 +42,7 @@ Future<InMemoryHomeRepository> startApp(
   await tester.pumpAndSettle();
   await tester.enterText(find.byKey(const Key('userName')), 'Ayşe');
   await tapAndSettle(tester, find.text('Ev oluştur'));
+  await tapAndSettle(tester, find.text('Varsayılan liste'));
   return repository;
 }
 

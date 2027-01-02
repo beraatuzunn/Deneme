@@ -195,7 +195,8 @@ CLAUDE.md'yi oluştur, Aşama 1'i yap, dur.
 - Firebase Dart ayarlarıyla başlatılır (`lib/firebase_options.dart`);
   `google-services.json`, plist ve Gradle eklentisi kullanılmaz, çünkü
   `android/` her derlemede `flutter create` ile üretiliyor.
-- Web Firebase ayarı kullanılmaz (hedef Android ve iOS).
+- Web Firebase ayarı kullanılmaz (hedef Android ve iOS). Aşama 9 ile değişti:
+  web de hedef, `firebase_options.dart` içine web ayarı girildi (2.01.2027).
 
 ## Dosya yapısı
 ```text
@@ -219,7 +220,10 @@ lib/format/            money, date, text
 lib/products/          product_memory, price_history (saf Dart)
 lib/summary/           month_summary (saf Dart)
 lib/receipt/           parsed_receipt, receipt_parser, ocr_rows (saf Dart),
-                       receipt_reader, ml_kit_receipt_reader
+                       receipt_reader, device_receipt_reader
+lib/ocr/               ocr_service + mobile (ML Kit), web (PaddleOCR), stub
+web/                   index.html, paddleocr_bundle.js (üretilen dosya)
+tool/web_ocr/          bundle kaynağı, prepare_web.sh, npm paketleri
 test/                  widget, home_repository (+ para), receipt_parser,
                        ocr_rows, receipt_review, products, month_summary
 android/app/proguard-rules.pro
@@ -372,3 +376,61 @@ listeler, ev bildirimi (FCM), hatırlatıcılar, web OCR.
 - Yeni dosyalar: `lib/data/list_template.dart`,
   `lib/widgets/frequent_sheet.dart`, `lib/widgets/template_sheet.dart`,
   `test/template_test.dart`.
+- Aşama 5, görev atama: `assignedTo` (üye kimliği). Satır menüsünde "Kişiye
+  ata"; atanan kişi rozetle görünür, dokununca değişir. "Bana atananlar" çipi
+  yalnız atama varken görünür; toplam ve ilerleme tüm listeyi sayar. Henüz
+  analiz/test edilmedi. `firestore.rules` güncellendi: konsolda yayımlanmalı.
+- Yeni dosyalar: `lib/widgets/assignee_picker.dart`, `test/assign_test.dart`.
+- Aşama 6, tarihli çoklu listeler (plan 2.01.2027'de onaylandı):
+  `homes/{id}/lists/{listId}` (title, date, createdAt, createdBy, status) ve
+  altında `items`. `varsayilan` listesi belgesizdir, en üstte sabittir. Eski
+  `items` yalnız kullanıcı dokununca taşınır. Fiş: açık liste, Fişler'den ise
+  günü gelmiş aktif listeler. Liste silme yok. `note` henüz eklenmedi.
+  Henüz analiz/test edilmedi; `firestore.rules` yeniden yayımlanmalı.
+- Yeni dosyalar: `lib/data/shopping_list.dart`,
+  `lib/screens/lists_screen.dart`, `test/lists_test.dart`.
+- Aşama 7, ev bildirimi (FCM): iptal edildi (2.01.2027). Cloud Function,
+  `functions/` ve `firebase_messaging` yok.
+- Aşama 8, hatırlatıcılar: Listeler'de zil → "Bildirimlerim" (ekle, aç/kapat,
+  düzenle, sil). Sabit: tek tarih-saat. Değişken: birden çok tarih-saat ve/veya
+  tekrar (her gün, hafta içi, haftalık). Analiz/test edilmeden yazıldı
+  (kullanıcının isteği); derlenmedi, telefonda denenmedi.
+- Koleksiyon: `homes/{id}/reminders` (`title`, `createdBy`, `type`,
+  `scheduledAt` ya da `times[{dateTime}]` + `recurrence{rule, days?, time}`,
+  `isOn`). `firestore.rules` güncellendi: konsolda yayımlanmalı.
+- Karar: hatırlatıcı kişiseldir, yalnız oluşturanın cihazında çalar. Saat
+  yaklaşık (birkaç dakika sapabilir), UTC ile kurulur. En yakın 60 bildirim
+  kurulur (iOS sınırı 64).
+- Karar: web'de yalnız sekme açıkken bildirim (tarayıcı ileri tarihli bildirim
+  kuramaz); ayrı service worker yazılmadı. Web henüz çalıştırılamaz: `web/`
+  klasörü ve web Firebase ayarı yok (ikisi de Aşama 9'da eklendi).
+- Eski "İş çıkışı" hatırlatması açıksa ilk açılışta tekrarlayan hatırlatıcıya
+  taşınır. Evden ya da hesaptan çıkınca cihazdaki bildirimler silinir.
+- Yeni dosyalar: `lib/reminders/`, `lib/widgets/reminder_keeper.dart`,
+  `lib/screens/reminders_screen.dart`, `lib/screens/reminder_form_screen.dart`,
+  `test/reminder_test.dart`, `test/reminders_screen_test.dart`.
+  `screens/reminder_screen.dart` silindi.
+- `proguard-rules.pro`: zamanlanan bildirimler release'de bozulmasın diye
+  koruma kuralları eklendi (önlem, hata görülmedi).
+- Sıradaki: kuralları yayımla → `apk.yml` ile derle, analiz ve testler (1-6 ve
+  8) → telefonda 2 dakika sonrasına hatırlatıcı kurup uygulamayı kapatarak
+  dene → onaydan sonra Aşama 9 (web OCR; web Firebase ayarı gerekir).
+- Aşama 9, web OCR (2.01.2027, kullanıcı isteğiyle analizsiz): `OcrService`
+  koşullu import ile telefonda ML Kit, web'de `flutter_paddle_ocr_v5` 0.0.3.
+  Güveni 0,5 altındaki satır atılır. Dart derlenmedi, test çalıştırılmadı;
+  web'de okuma hiç denenmedi.
+- Karar: model PP-OCRv5 değil PP-OCRv6 (`lang: 'tr'`). paddleocr-js 0.4.2'de
+  v5 Türkçe'yi reddediyor (Node'da denendi). Ayar `ocr_service_web.dart` içinde.
+- Karar: web paketi `pubspec.yaml`'a yalnız `bash tool/prepare.sh web` ile
+  eklenir (eklentinin Android/iOS yerel kodu APK'ya girmesin). Android
+  hazırlığında `ocr_service_web.dart` analiz dışıdır.
+- Bundle: `tool/web_ocr/prepare_web.sh` (paddleocr-js 0.4.2, onnxruntime-web
+  1.24.3, esbuild 0.28.2; `npm install` yalnız bu klasörde serbest). Yaklaşık
+  10 MB. Wasm jsDelivr'den, modeller Baidu CDN'den ilk okumada iner.
+- Doğrulanmadı: eklentinin `window.PaddleOCR`'ı nasıl çağırdığı (kaynağı
+  okunamadı; `create` ve `PaddleOCR.create` adlarının ikisi de veriliyor).
+- Web denemesi: `bash tool/prepare.sh web` → `flutter run -d chrome`.
+  `apk.yml` değişmedi; `ocr_service_web.dart`'ı derlemez ve analiz etmez.
+- Sıradaki: Android için `apk.yml` ile derle, analiz ve testler (1-6, 8, 9) →
+  web derlemesi ve denemesi → onaydan sonra son CLAUDE.md bölümleri
+  (Firestore şeması, Cloud Functions: yok, değişen dosyalar, web, OCR).

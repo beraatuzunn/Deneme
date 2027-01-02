@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/models.dart';
 import '../format/money.dart';
 import '../theme/app_theme.dart';
+import 'assignee_picker.dart';
 
 class ItemTile extends StatelessWidget {
   const ItemTile({
@@ -13,6 +14,8 @@ class ItemTile extends StatelessWidget {
     required this.onMarket,
     required this.onAisle,
     required this.onAmount,
+    required this.onAssign,
+    this.assignee,
     this.priceLabel,
     this.isShopping = false,
   });
@@ -23,6 +26,10 @@ class ItemTile extends StatelessWidget {
   final VoidCallback onMarket;
   final VoidCallback onAisle;
   final VoidCallback onAmount;
+  final VoidCallback onAssign;
+
+  /// Atanan üyenin adı; üye evden ayrılmışsa null.
+  final String? assignee;
   final String? priceLabel;
 
   /// Alışveriş modu: satıra dokunmak işaretler, yan düğmeler gizlenir.
@@ -65,6 +72,14 @@ class ItemTile extends StatelessWidget {
                   ),
                   child: Text(label),
                 ),
+              if (item.assignedTo != null)
+                ActionChip(
+                  key: Key('assignee-${item.id}'),
+                  visualDensity: VisualDensity.compact,
+                  avatar: CircleAvatar(child: Text(initialOf(assignee))),
+                  label: Text(assignee ?? 'Ayrılan üye'),
+                  onPressed: onAssign,
+                ),
             ],
           ),
           trailing: isShopping ? null : Row(
@@ -77,6 +92,10 @@ class ItemTile extends StatelessWidget {
                   PopupMenuItem(
                     value: onAmount,
                     child: const Text('Miktar ve fiyat'),
+                  ),
+                  PopupMenuItem(
+                    value: onAssign,
+                    child: const Text('Kişiye ata'),
                   ),
                   PopupMenuItem(
                     value: onAisle,

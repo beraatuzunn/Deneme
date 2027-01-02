@@ -7,6 +7,7 @@ import 'auth/auth_repository.dart';
 import 'auth/firebase_auth_repository.dart';
 import 'data/firestore_home_repository.dart';
 import 'firebase_options.dart';
+import 'reminders/local_reminder_scheduler.dart';
 import 'state/auth.dart';
 import 'state/providers.dart';
 
@@ -41,6 +42,7 @@ Future<void> main() async {
         authRepositoryProvider.overrideWithValue(auth),
         initialAccountProvider.overrideWithValue(account),
         homeRepositoryProvider.overrideWithValue(FirestoreHomeRepository()),
+        reminderSchedulerProvider.overrideWithValue(LocalReminderScheduler()),
       ],
       child: const EvSepetiApp(),
     ),

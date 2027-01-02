@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/home_repository.dart';
 import '../data/list_template.dart';
 import '../data/models.dart';
+import '../data/shopping_list.dart';
 import '../state/providers.dart';
 
 /// Şablonlar: listeyi kaydet, şablonu listeye ekle ya da sil.
@@ -63,12 +64,14 @@ class _TemplateSheet extends ConsumerWidget {
     final collapsed = ref.read(collapsedAislesProvider.notifier);
     final messenger = ScaffoldMessenger.of(context);
     final add = itemsToAdd(template.items, current);
+    final listId = ref.read(currentListProvider) ?? ShoppingList.defaultId;
     Navigator.pop(context);
     for (final item in add) {
       final category = item.category ?? memory.aisleFor(item.name);
       collapsed.expand((item.market, category));
       await repository.addProduct(
         session.homeId,
+        listId,
         item,
         addedBy: session.member,
         category: category,

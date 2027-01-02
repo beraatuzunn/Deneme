@@ -36,6 +36,7 @@ class ShoppingItem {
     this.checkedAt,
     this.market = '',
     this.category,
+    this.assignedTo,
   });
 
   final String id;
@@ -70,6 +71,9 @@ class ShoppingItem {
   /// Reyon; eski kayıtlarda null.
   final Aisle? category;
 
+  /// Ürünü alacak üyenin kimliği; atanmamışsa null.
+  final String? assignedTo;
+
   /// Gösterilen reyon.
   Aisle get aisle => category ?? Aisle.diger;
 
@@ -93,6 +97,23 @@ class ShoppingItem {
         : (isChecked ? checkedAt : null),
     market: market ?? this.market,
     category: category ?? this.category,
+    assignedTo: assignedTo,
+  );
+
+  /// null atamayı kaldırır.
+  ShoppingItem withAssignee(String? userId) => ShoppingItem(
+    id: id,
+    name: name,
+    addedBy: addedBy,
+    quantity: quantity,
+    unit: unit,
+    unitPriceKurus: unitPriceKurus,
+    oldQuantity: oldQuantity,
+    isChecked: isChecked,
+    checkedAt: checkedAt,
+    market: market,
+    category: category,
+    assignedTo: userId,
   );
 
   /// Miktar, birim ve fiyat birlikte değişir; fiyat null ise silinir.
@@ -108,6 +129,7 @@ class ShoppingItem {
         checkedAt: checkedAt,
         market: market,
         category: category,
+        assignedTo: assignedTo,
       );
 }
 

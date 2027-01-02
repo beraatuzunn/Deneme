@@ -9,9 +9,11 @@ import '../format/text.dart';
 import '../products/aisle.dart';
 import '../products/product_memory.dart';
 import '../products/unit.dart';
+import '../reminders/reminder.dart';
 import 'home_repository.dart';
 import 'list_template.dart';
 import 'models.dart';
+import 'shopping_list.dart';
 
 typedef _Json = Map<String, dynamic>;
 
@@ -27,6 +29,9 @@ class FirestoreHomeRepository implements HomeRepository {
   DocumentReference<_Json> _home(String id) => _db.collection('homes').doc(id);
   CollectionReference<_Json> _sub(String homeId, String name) =>
       _home(homeId).collection(name);
+
+  CollectionReference<_Json> _items(String homeId, String listId) =>
+      _sub(homeId, 'lists').doc(listId).collection('items');
 
   Future<T> _guard<T>(Future<T> Function() action) async {
     try {
@@ -101,10 +106,92 @@ class FirestoreHomeRepository implements HomeRepository {
   });
 
   @override
-  Stream<List<ShoppingItem>> watchItems(String homeId) => _sub(homeId, 'items')
+  Stream<List<ShoppingItem>> watchItems(String homeId, String listId) => _items(homeId, listId)
       .orderBy('createdAt')
       .snapshots()
       .map((s) => [for (final doc in s.docs) _item(doc)]);
+
+  @override
+  Stream<List<Reminder>> watchReminders(String homeId, String userId) =>
+      _sub(homeId, 'reminders')
+          // Kurallar yalnız kendi hatırlatıcılarını okutur.
+          .where('createdBy', isEqualTo: userId)
+          .snapshots()
+          .map((s) => [for (final doc in s.docs) _reminder(doc)]);
+
+  @override
+  Future<void> saveReminder(String homeId, Reminder reminder) async {
+    unawaited(_reminderDoc(homeId, reminder.id).set(_reminderJson(reminder)));
+  }
+
+  @override
+  Future<void> importReminder(String homeId, Reminder reminder) => _guard(
+    () => _reminderDoc(homeId, reminder.id).set(_reminderJson(reminder)),
+  );
+
+  @override
+  Future<void> deleteReminder(String homeId, String reminderId) async {
+    unawaited(_sub(homeId, 'reminders').doc(reminderId).delete());
+  }
+
+  DocumentReference<_Json> _reminderDoc(String homeId, String id) =>
+      _sub(homeId, 'reminders').doc(id.isEmpty ? null : id);
+
+  _Json _reminderJson(Reminder reminder) {
+    final at = reminder.scheduledAt;
+    final repeat = reminder.repeat;
+    return {
+      'title': reminder.title,
+      'createdBy': reminder.createdBy,
+      'type': reminder.type.name,
+      'isOn': reminder.isOn,
+      if (reminder.type == ReminderType.sabit && at != null)
+        'scheduledAt': Timestamp.fromDate(at),
+      if (reminder.type == ReminderType.degisken)
+        'times': [
+          for (final time in reminder.times)
+            {'dateTime': Timestamp.fromDate(time)},
+        ],
+      if (repeat != null)
+        'recurrence': {
+          'rule': repeat.rule.code,
+          if (repeat.rule == RepeatRule.haftalik)
+            'days': repeat.days.toList()..sort(),
+          'time': formatTime(repeat.hour, repeat.minute),
+        },
+    };
+  }
+
+  Reminder _reminder(QueryDocumentSnapshot<_Json> doc) {
+    final data = doc.data();
+    final recurrence = data['recurrence'] as Map?;
+    final rule = RepeatRule.fromCode(recurrence?['rule']);
+    final time = parseTime(recurrence?['time']);
+    return Reminder(
+      id: doc.id,
+      title: data['title'] as String? ?? 'Hatırlatma',
+      createdBy: data['createdBy'] as String,
+      type:
+          ReminderType.values.asNameMap()[data['type']] ?? ReminderType.sabit,
+      scheduledAt: (data['scheduledAt'] as Timestamp?)?.toDate(),
+      times: [
+        for (final entry in data['times'] as List? ?? const [])
+          ((entry as Map)['dateTime'] as Timestamp).toDate(),
+      ],
+      recurrence: rule == null || time == null
+          ? null
+          : Recurrence(
+              rule: rule,
+              hour: time.$1,
+              minute: time.$2,
+              days: {
+                for (final day in recurrence?['days'] as List? ?? const [])
+                  if (day is int && day >= 1 && day <= 7) day,
+              },
+            ),
+      isOn: data['isOn'] as bool? ?? true,
+    );
+  }
 
   @override
   Stream<List<Member>> watchMembers(String homeId) => _sub(homeId, 'members')
@@ -126,7 +213,8 @@ class FirestoreHomeRepository implements HomeRepository {
   // Yazmalar beklenmez: internet yokken de ekran hemen güncellensin.
   @override
   Future<void> addItem(
-    String homeId, {
+    String homeId,
+    String listId, {
     required String name,
     required Member addedBy,
     double quantity = 1,
@@ -136,7 +224,7 @@ class FirestoreHomeRepository implements HomeRepository {
     int? unitPriceKurus,
   }) async {
     unawaited(
-      _sub(homeId, 'items').add({
+      _items(homeId, listId).add({
         'name': name,
         'quantity': quantity,
         'unit': unit.name,
@@ -146,6 +234,7 @@ class FirestoreHomeRepository implements HomeRepository {
         if (unitPriceKurus != null) 'unitPrice': unitPriceKurus / 100,
         'isChecked': false,
         'createdAt': Timestamp.now(),
+        'addedAt': Timestamp.now(),
       }),
     );
     unawaited(
@@ -209,34 +298,35 @@ class FirestoreHomeRepository implements HomeRepository {
   }
 
   @override
-  Future<void> setChecked(String homeId, String itemId, bool isChecked) async {
+  Future<void> setChecked(String homeId, String listId, String itemId, bool isChecked) async {
     unawaited(
-      _sub(homeId, 'items').doc(itemId).update(_checked(isChecked)),
+      _items(homeId, listId).doc(itemId).update(_checked(isChecked)),
     );
   }
 
   @override
-  Future<void> setMarket(String homeId, String itemId, String market) async {
-    unawaited(_sub(homeId, 'items').doc(itemId).update({'market': market}));
+  Future<void> setMarket(String homeId, String listId, String itemId, String market) async {
+    unawaited(_items(homeId, listId).doc(itemId).update({'market': market}));
   }
 
   @override
-  Future<void> setCategory(String homeId, String itemId, Aisle category) async {
+  Future<void> setCategory(String homeId, String listId, String itemId, Aisle category) async {
     unawaited(
-      _sub(homeId, 'items').doc(itemId).update({'category': category.name}),
+      _items(homeId, listId).doc(itemId).update({'category': category.name}),
     );
   }
 
   @override
   Future<void> setAmount(
     String homeId,
+    String listId,
     String itemId, {
     required double quantity,
     required Unit unit,
     int? unitPriceKurus,
   }) async {
     unawaited(
-      _sub(homeId, 'items').doc(itemId).update({
+      _items(homeId, listId).doc(itemId).update({
         'quantity': quantity,
         'unit': unit.name,
         // Kayıtta TL (double), uygulamada kuruş.
@@ -245,15 +335,21 @@ class FirestoreHomeRepository implements HomeRepository {
     );
   }
 
+  // Üyelik denetimi sunucuda: firestore.rules.
   @override
-  Future<void> deleteItem(String homeId, String itemId) async {
-    unawaited(_sub(homeId, 'items').doc(itemId).delete());
+  Future<void> setAssignee(String homeId, String listId, String itemId, String? userId) async {
+    unawaited(
+      _items(homeId, listId).doc(itemId).update({'assignedTo': userId}),
+    );
   }
 
   @override
-  Future<void> saveReceipt(String homeId, Receipt receipt) async {
-    final snapshot = await _sub(homeId, 'items').get();
-    final items = [for (final doc in snapshot.docs) _item(doc)];
+  Future<void> deleteItem(String homeId, String listId, String itemId) async {
+    unawaited(_items(homeId, listId).doc(itemId).delete());
+  }
+
+  @override
+  Future<void> saveReceipt(String homeId, Receipt receipt, {String? listId}) async {
     final batch = _db.batch()
       ..set(_sub(homeId, 'receipts').doc(), {
         'market': receipt.market,
@@ -275,15 +371,99 @@ class FirestoreHomeRepository implements HomeRepository {
             },
         ],
       });
-    for (final id in boughtItemIds(items, receipt)) {
-      batch.update(_sub(homeId, 'items').doc(id), _checked(true));
+    final aisles = <(String, String, Aisle)>[];
+    for (final list in await receiptListIds(homeId, listId)) {
+      final docs = (await _items(homeId, list).get()).docs;
+      final items = [for (final doc in docs) _item(doc)];
+      for (final id in boughtItemIds(items, receipt)) {
+        batch.update(_items(homeId, list).doc(id), _checked(true));
+      }
+      for (final MapEntry(:key, :value)
+          in receiptAisles(items, receipt).entries) {
+        aisles.add((list, key, value));
+      }
     }
     unawaited(batch.commit());
     // Ayrı yazılır: silinmiş bir liste ürünü fiş kaydını düşürmesin.
-    for (final MapEntry(:key, :value) in receiptAisles(items, receipt).entries) {
-      await setCategory(homeId, key, value);
+    for (final (list, id, aisle) in aisles) {
+      await setCategory(homeId, list, id, aisle);
     }
   }
+
+  @override
+  Stream<List<ShoppingList>> watchLists(String homeId) =>
+      _sub(homeId, 'lists').orderBy('date').snapshots().map(
+        (s) => [
+          for (final doc in s.docs)
+            ShoppingList(
+              id: doc.id,
+              title: doc.data()['title'] as String,
+              date: (doc.data()['date'] as Timestamp).toDate(),
+              status:
+                  ListStatus.values.asNameMap()[doc.data()['status']] ??
+                  ListStatus.aktif,
+            ),
+        ],
+      );
+
+  @override
+  Future<void> createList(
+    String homeId, {
+    required String title,
+    required DateTime date,
+    required String createdBy,
+  }) async {
+    unawaited(
+      _sub(homeId, 'lists').add({
+        'title': title,
+        'date': Timestamp.fromDate(date),
+        'createdAt': Timestamp.now(),
+        'createdBy': createdBy,
+        'status': ListStatus.aktif.name,
+      }),
+    );
+  }
+
+  @override
+  Future<void> setListStatus(
+    String homeId,
+    String listId,
+    ListStatus status,
+  ) async {
+    unawaited(
+      _sub(homeId, 'lists').doc(listId).update({'status': status.name}),
+    );
+  }
+
+  @override
+  Stream<List<ShoppingItem>> watchLegacyItems(String homeId) =>
+      _sub(homeId, 'items')
+          .orderBy('createdAt')
+          .snapshots()
+          .map((s) => [for (final doc in s.docs) _item(doc)]);
+
+  @override
+  Future<void> moveLegacyItems(String homeId) => _guard(() async {
+    final old = (await _sub(homeId, 'items').get()).docs;
+    final members = {
+      for (final doc in (await _sub(homeId, 'members').get()).docs) doc.id,
+    };
+    // Her parçada kopyalama ve silme birlikte yapılır.
+    for (var i = 0; i < old.length; i += 200) {
+      final batch = _db.batch();
+      for (final doc in old.skip(i).take(200)) {
+        final data = doc.data();
+        batch
+          ..set(_items(homeId, ShoppingList.defaultId).doc(doc.id), {
+            ...data,
+            'addedAt': data['createdAt'],
+            if (!members.contains(data['assignedTo'])) 'assignedTo': null,
+          })
+          ..delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  });
 
   _Json _checked(bool isChecked) => {
     'isChecked': isChecked,
@@ -322,6 +502,7 @@ class FirestoreHomeRepository implements HomeRepository {
       checkedAt: (data['checkedAt'] as Timestamp?)?.toDate(),
       market: data['market'] as String,
       category: Aisle.fromCode(data['category']),
+      assignedTo: data['assignedTo'] as String?,
     );
   }
 

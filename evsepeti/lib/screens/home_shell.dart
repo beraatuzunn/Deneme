@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../state/providers.dart';
 import 'list_screen.dart';
+import 'lists_screen.dart';
 import 'prices_screen.dart';
 import 'receipts_screen.dart';
 import 'summary_screen.dart';
@@ -28,7 +30,7 @@ class HomeShell extends ConsumerWidget {
       body: IndexedStack(
         index: index,
         children: const [
-          ListScreen(),
+          ListTab(),
           ReceiptsScreen(),
           PricesScreen(),
           SummaryScreen(),
@@ -56,6 +58,24 @@ class HomeShell extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Liste sekmesi: listeler ya da açık liste (alt çubuk görünür kalır).
+class ListTab extends ConsumerWidget {
+  const ListTab({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final listId = ref.watch(currentListProvider);
+    if (listId == null) return const ListsScreen();
+    return PopScope(
+      canPop: ref.watch(tabIndexProvider) != 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) ref.read(currentListProvider.notifier).set(null);
+      },
+      child: ListScreen(listId: listId),
     );
   }
 }

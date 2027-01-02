@@ -1,14 +1,28 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
-/// Değerler `google-services.json` ve `GoogleService-Info.plist` dosyalarından.
+/// Değerler `google-services.json`, `GoogleService-Info.plist` ve web
+/// `firebaseConfig` kaynaklı.
 /// Bu anahtarlar uygulama içinde durur; verileri güvenlik kuralları korur.
 abstract final class DefaultFirebaseOptions {
-  static FirebaseOptions get currentPlatform => switch (defaultTargetPlatform) {
-    TargetPlatform.android => android,
-    TargetPlatform.iOS => ios,
-    _ => throw UnsupportedError('Firebase yalnız Android ve iOS için kurulu.'),
-  };
+  static FirebaseOptions get currentPlatform {
+    // Web'de defaultTargetPlatform tarayıcının sistemini verir; önce bakılır.
+    if (kIsWeb) return web;
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.android => android,
+      TargetPlatform.iOS => ios,
+      _ => throw UnsupportedError('Firebase bu platform için kurulu değil.'),
+    };
+  }
+
+  static const web = FirebaseOptions(
+    apiKey: 'AIzaSyAMalS6338yieLjrvfjEd-QN_xb-Zx6g1g',
+    appId: '1:244779851719:web:00fd38a22b042d035183e2',
+    messagingSenderId: '244779851719',
+    projectId: 'evsepeti',
+    authDomain: 'evsepeti.firebaseapp.com',
+    storageBucket: 'evsepeti.firebasestorage.app',
+  );
 
   static const android = FirebaseOptions(
     apiKey: 'AIzaSyBGy3UdG9heNkt5-8W89-7VSryEVVZAYY8',
